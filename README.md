@@ -64,7 +64,7 @@ y entrá a `http://localhost:8000/f1-circuito.html`.
 
 Todo el render es un efecto de pseudo-3D clásico: la pista se divide en segmentos de 200 unidades y se proyectan hacia la pantalla uno por uno, de atrás hacia adelante. El lienzo es chico (480×300) y se escala con `image-rendering: pixelated`, así que mantiene ese aspecto de píxeles gordos.
 
-Casi todo vive en `script.js`: generación del circuito, física, IA de los rivales, sonido (con Web Audio), clima, cámaras y la interfaz del menú. El código está formateado para leerse, pero conserva los nombres cortos del original (`MX`, `MY`, `segs`, etc.).
+Casi todo vive en `script.js`: generación del circuito, física, comportamiento de los rivales, sonido (con Web Audio), clima, cámaras y la interfaz del menú. El código está formateado para leerse, pero conserva los nombres cortos del original (`MX`, `MY`, `segs`, etc.).
 
 ## Estado del proyecto
 
