@@ -1,13 +1,28 @@
 import { segL, PIT_LEN, G, TIRES, maxHp } from './state.js';
 
-const OLDTR = [
-  { n: 'Clásico', len: 2200, rv: 1, cp: [[12, 12], [45, 10], [78, 11], [93, 22], [88, 36], [70, 40], [60, 34], [48, 40], [52, 54], [66, 62], [80, 58], [88, 70], [70, 84], [40, 82], [22, 72], [30, 58], [14, 48], [6, 30]] },
-  { n: 'Rayo del Desierto', len: 2900, rv: 1.07, rb: ['#ffb000', '#111'], mt: ['#c98a4b', '#8a4f3a', '#1a1210'], g: [['#d9b66a', '#cfa95b', '#e0c077'], ['#b5763a', '#a96a33', '#c1823f'], ['#4a3a24', '#43341f', '#52412a']], cp: [[30, 8], [55, 8], [80, 8], [93, 14], [97, 28], [88, 38], [72, 36], [64, 46], [70, 58], [86, 62], [94, 74], [82, 84], [55, 84], [30, 84], [12, 80], [6, 66], [16, 54], [28, 52], [34, 42], [22, 34], [10, 26], [12, 14]] }
+const LEGACY_TRACKS = [
+  {
+    name: 'Clásico',
+    controlPoints: [
+      [12, 12], [45, 10], [78, 11], [93, 22], [88, 36], [70, 40],
+      [60, 34], [48, 40], [52, 54], [66, 62], [80, 58], [88, 70],
+      [70, 84], [40, 82], [22, 72], [30, 58], [14, 48], [6, 30]
+    ]
+  },
+  {
+    name: 'Rayo del Desierto',
+    controlPoints: [
+      [30, 8], [55, 8], [80, 8], [93, 14], [97, 28], [88, 38],
+      [72, 36], [64, 46], [70, 58], [86, 62], [94, 74], [82, 84],
+      [55, 84], [30, 84], [12, 80], [6, 66], [16, 54], [28, 52],
+      [34, 42], [22, 34], [10, 26], [12, 14]
+    ]
+  }
 ];
 
 export const TRACKS = [
-  { n: 'Clásico', len: 2750, rv: 1, mx: 5.5, sc: 0, cp: OLDTR[0].cp, r: ['#4a4a4a', '#525252'], rb: ['#e10600', '#fff'], g: ['#1f9d3a', '#1b8c34', '#22a33f'], mt: '#5a6b8a' },
-  { n: 'Rayo del desierto', len: 3600, rv: 1.05, mx: 5.5, sc: 1, cp: OLDTR[1].cp, r: ['#6a6050', '#736958'], rb: ['#ffb000', '#111'], g: ['#d9b66a', '#cfa95b', '#e0c077'], mt: '#c98a4b' },
+  { n: 'Clásico', len: 2750, rv: 1, mx: 5.5, sc: 0, cp: LEGACY_TRACKS[0].controlPoints, r: ['#4a4a4a', '#525252'], rb: ['#e10600', '#fff'], g: ['#1f9d3a', '#1b8c34', '#22a33f'], mt: '#5a6b8a' },
+  { n: 'Rayo del desierto', len: 3600, rv: 1.05, mx: 5.5, sc: 1, cp: LEGACY_TRACKS[1].controlPoints, r: ['#6a6050', '#736958'], rb: ['#ffb000', '#111'], g: ['#d9b66a', '#cfa95b', '#e0c077'], mt: '#c98a4b' },
   { n: 'Gran recta', len: 3250, rv: 1.08, mx: 2.4, sc: 2, cp: [[30, 10], [55, 10], [80, 10], [94, 18], [96, 34], [86, 46], [68, 52], [50, 56], [34, 62], [18, 60], [6, 48], [6, 28], [14, 16]], r: ['#8a8a92', '#93939b'], rb: ['#2f6bff', '#fff'], g: ['#4fae4a', '#46a043', '#58b852'], mt: '#7fa1a8' },
   { n: 'Callejón urbano', len: 2500, rv: 1.12, mx: 6.3, sc: 3, cp: [[45, 12], [70, 12], [86, 12], [92, 24], [80, 30], [66, 30], [60, 40], [72, 48], [88, 52], [92, 66], [78, 74], [56, 74], [44, 64], [30, 70], [14, 66], [8, 50], [18, 40], [10, 28], [10, 16], [20, 12]], r: ['#26262b', '#303036'], rb: ['#ffd400', '#e10600'], g: ['#74747c', '#6a6a72', '#7e7e86'], mt: '#3e4658' },
   { n: 'Nevado', len: 4000, rv: 1.16, mx: 4.4, sc: 4, cp: [[36, 12], [52, 9], [72, 14], [90, 28], [94, 46], [80, 58], [62, 52], [48, 60], [52, 76], [40, 88], [20, 84], [8, 70], [6, 52], [14, 36], [22, 20]], r: ['#3b4350', '#434c5a'], rb: ['#e10600', '#111'], g: ['#eef4fa', '#e2ebf5', '#f7fbff'], mt: '#8fa3bd' },
@@ -20,7 +35,8 @@ export const TRACKS = [
   { n: 'Bosque de arden', insp: 'Spa', len: 4600, rv: 1.39, mx: 5.0, sc: 0, el: u => 4200 * Math.sin(2 * Math.PI * u) + 1800 * Math.sin(6 * Math.PI * u + 1), cp: [[20, 56], [44, 60], [68, 58], [84, 50], [90, 38], [80, 30], [68, 34], [60, 26], [66, 14], [52, 8], [36, 12], [28, 22], [14, 26], [8, 40]], r: ['#40454b', '#494e55'], rb: ['#e10600', '#fff'], g: ['#1c5a2c', '#184f26', '#216a33'], mt: '#2b4a3a' },
   { n: 'Gran ciudad', insp: 'Buenos Aires', len: 3300, rv: 1.42, mx: 4.8, sc: 2, cp: [[16, 60], [40, 62], [64, 60], [84, 56], [92, 46], [88, 34], [74, 30], [64, 36], [54, 30], [60, 20], [48, 12], [32, 16], [26, 26], [14, 30], [8, 44]], r: ['#505057', '#5a5a62'], rb: ['#00a8e8', '#fff'], g: ['#4fae4a', '#46a043', '#58b852'], mt: '#6b7f8e' },
   { n: 'Desierto de Sakhir', insp: 'Bahréin', len: 3900, rv: 1.45, mx: 5.8, sc: 1, cp: [[16, 66], [44, 66], [72, 66], [86, 62], [78, 52], [62, 52], [72, 42], [88, 38], [92, 26], [76, 18], [56, 22], [48, 34], [36, 30], [42, 16], [24, 12], [10, 22], [10, 46]], r: ['#46423d', '#504b45'], rb: ['#e10600', '#fff'], g: ['#d4ae66', '#c8a159', '#deb872'], mt: '#9e6838' },
-  { n: 'Dunas del norte', insp: 'Zandvoort', len: 3450, rv: 1.48, mx: 5.6, sc: 5, el: u => 2800 * Math.sin(4 * Math.PI * u) + 1400 * Math.cos(6 * Math.PI * u), cp: [[18, 62], [46, 64], [72, 62], [88, 52], [82, 40], [66, 44], [58, 36], [74, 26], [86, 16], [68, 10], [50, 16], [44, 28], [32, 26], [24, 16], [12, 24], [10, 44]], r: ['#3d424a', '#464b54'], rb: ['#ff6a00', '#fff'], g: ['#c2b280', '#b5a472', '#cfc08e'], mt: '#7e8c99' }
+  { n: 'Dunas del norte', insp: 'Zandvoort', len: 3450, rv: 1.48, mx: 5.6, sc: 5, el: u => 2800 * Math.sin(4 * Math.PI * u) + 1400 * Math.cos(6 * Math.PI * u), cp: [[18, 62], [46, 64], [72, 62], [88, 52], [82, 40], [66, 44], [58, 36], [74, 26], [86, 16], [68, 10], [50, 16], [44, 28], [32, 26], [24, 16], [12, 24], [10, 44]], r: ['#3d424a', '#464b54'], rb: ['#ff6a00', '#fff'], g: ['#c2b280', '#b5a472', '#cfc08e'], mt: '#7e8c99' },
+  { n: 'Costa Esmeralda', insp: 'Túnel Costero', len: 3850, rv: 1.35, mx: 5.9, sc: 5, tunnel: [1150, 1780], el: u => 1600 * Math.sin(2 * Math.PI * u - 0.5), cp: [[16, 62], [42, 64], [68, 62], [86, 54], [94, 40], [88, 24], [74, 14], [56, 12], [44, 20], [52, 32], [68, 36], [62, 46], [44, 44], [32, 34], [18, 36], [10, 48]], r: ['#343842', '#3d424e'], rb: ['#00e5ff', '#ffffff'], g: ['#2ca880', '#259672', '#33ba8e'], mt: '#3b5c78' }
 ];
 
 export const MX = [];
@@ -32,121 +48,186 @@ export const DRSZ = [];
 export const HY = [];
 
 try {
-  G.nUn = Math.max(1, Math.min(TRACKS.length, +localStorage.getItem('f1n') || (localStorage.getItem('f1u') === '1' ? 2 : 1)));
-  const f0 = localStorage.getItem('f1force');
-  if (f0 !== null && +f0 < G.nUn) G.forceT = +f0;
-} catch (e) {}
+  const savedUnlocked = +localStorage.getItem('f1n') || (localStorage.getItem('f1u') === '1' ? 2 : 1);
+  G.nUn = Math.max(1, Math.min(TRACKS.length, savedUnlocked));
+  const forcedTrack = localStorage.getItem('f1force');
+  if (forcedTrack !== null && +forcedTrack < G.nUn) G.forceT = +forcedTrack;
+} catch (err) {}
 
-export function build(CP, len, mx, ti) {
-  G.N = len;
-  G.L = G.N * segL;
-  G.PIT_IN = G.N - 140;
-  const N = G.N;
+export function inTunnel(segmentIndex) {
+  const tunnelRange = TRACKS[G.track]?.tunnel;
+  if (!tunnelRange) return false;
+  const wrappedIndex = ((segmentIndex % G.N) + G.N) % G.N;
+  return wrappedIndex >= tunnelRange[0] && wrappedIndex <= tunnelRange[1];
+}
+
+function interpolateSpline(controlPoints, subdivisions = 60) {
+  const splinePoints = [];
+  const count = controlPoints.length;
+  for (let i = 0; i < count; i++) {
+    const p0 = controlPoints[(i - 1 + count) % count];
+    const p1 = controlPoints[i];
+    const p2 = controlPoints[(i + 1) % count];
+    const p3 = controlPoints[(i + 2) % count];
+    for (let step = 0; step < subdivisions; step++) {
+      const t = step / subdivisions;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const point = [0, 1].map(axis =>
+        0.5 * (
+          2 * p1[axis] +
+          (-p0[axis] + p2[axis]) * t +
+          (2 * p0[axis] - 5 * p1[axis] + 4 * p2[axis] - p3[axis]) * t2 +
+          (-p0[axis] + 3 * p1[axis] - 3 * p2[axis] + p3[axis]) * t3
+        )
+      );
+      splinePoints.push(point);
+    }
+  }
+  splinePoints.push(splinePoints[0]);
+  return splinePoints;
+}
+
+function findBridgeIntersection(totalSegments) {
+  const step = 4;
+  const ccw = (ax, ay, bx, by, cx, cy) => (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
+  for (let i = 0; i < totalSegments; i += step) {
+    const a = i;
+    const b = (i + step) % totalSegments;
+    for (let j = i + 250; j < totalSegments - 250; j += step) {
+      const c = j;
+      const d = (j + step) % totalSegments;
+      const intersects =
+        ccw(MX[a], MY[a], MX[c], MY[c], MX[d], MY[d]) !== ccw(MX[b], MY[b], MX[c], MY[c], MX[d], MY[d]) &&
+        ccw(MX[a], MY[a], MX[b], MY[b], MX[c], MY[c]) !== ccw(MX[a], MY[a], MX[b], MY[b], MX[d], MY[d]);
+      if (intersects) return { lo: i + 2, hi: j + 2 };
+    }
+  }
+  return null;
+}
+
+export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
+  G.N = totalSegments;
+  G.L = totalSegments * segL;
+  G.PIT_IN = totalSegments - 140;
+
   MX.length = 0;
   MY.length = 0;
   segs.length = 0;
   ANG.length = 0;
-  const S = [], n = CP.length;
-  for (let i = 0; i < n; i++) {
-    const p0 = CP[(i - 1 + n) % n], p1 = CP[i], p2 = CP[(i + 1) % n], p3 = CP[(i + 2) % n];
-    for (let j = 0; j < 60; j++) {
-      const t = j / 60;
-      S.push([0, 1].map(a => 0.5 * (2 * p1[a] + (-p0[a] + p2[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t * t + (-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * t * t * t)));
-    }
+
+  const splinePoints = interpolateSpline(controlPoints);
+  const cumulativeDist = [0];
+  for (let i = 1; i < splinePoints.length; i++) {
+    const dx = splinePoints[i][0] - splinePoints[i - 1][0];
+    const dy = splinePoints[i][1] - splinePoints[i - 1][1];
+    cumulativeDist.push(cumulativeDist[i - 1] + Math.hypot(dx, dy));
   }
-  S.push(S[0]);
-  const cum = [0];
-  for (let i = 1; i < S.length; i++) cum.push(cum[i - 1] + Math.hypot(S[i][0] - S[i - 1][0], S[i][1] - S[i - 1][1]));
-  const tot = cum[cum.length - 1];
-  G.MS = tot / N;
-  let k = 0;
-  for (let i = 0; i < N; i++) {
-    const u = tot * i / N;
-    while (cum[k + 1] < u) k++;
-    const f = (u - cum[k]) / (cum[k + 1] - cum[k] || 1);
-    MX.push(S[k][0] + (S[k + 1][0] - S[k][0]) * f);
-    MY.push(S[k][1] + (S[k + 1][1] - S[k][1]) * f);
+
+  const totalLength = cumulativeDist[cumulativeDist.length - 1];
+  G.MS = totalLength / totalSegments;
+
+  let sampleIdx = 0;
+  for (let i = 0; i < totalSegments; i++) {
+    const targetDist = (totalLength * i) / totalSegments;
+    while (cumulativeDist[sampleIdx + 1] < targetDist) sampleIdx++;
+    const segSpan = cumulativeDist[sampleIdx + 1] - cumulativeDist[sampleIdx] || 1;
+    const frac = (targetDist - cumulativeDist[sampleIdx]) / segSpan;
+    MX.push(splinePoints[sampleIdx][0] + (splinePoints[sampleIdx + 1][0] - splinePoints[sampleIdx][0]) * frac);
+    MY.push(splinePoints[sampleIdx][1] + (splinePoints[sampleIdx + 1][1] - splinePoints[sampleIdx][1]) * frac);
   }
-  const h = [];
-  for (let i = 0; i < N; i++) {
-    const j = (i + 1) % N;
-    h.push(Math.atan2(MY[j] - MY[i], MX[j] - MX[i]));
+
+  const headings = [];
+  for (let i = 0; i < totalSegments; i++) {
+    const next = (i + 1) % totalSegments;
+    headings.push(Math.atan2(MY[next] - MY[i], MX[next] - MX[i]));
   }
-  const dh = h.map((v, i) => {
-    let d = v - h[(i - 1 + N) % N];
-    while (d > Math.PI) d -= 2 * Math.PI;
-    while (d < -Math.PI) d += 2 * Math.PI;
-    return d;
-  });
-  const sm = dh.map((_, i) => {
-    let a = 0;
-    for (let j = -20; j <= 20; j++) a += dh[(i + j + N) % N];
-    return a / 41;
-  });
-  const Gf = mx / Math.max(...sm.map(Math.abs));
-  sm.forEach(v => {
-    segs.push(v * Gf);
-    ANG.push(v);
+
+  const deltaAngles = headings.map((angle, i) => {
+    let diff = angle - headings[(i - 1 + totalSegments) % totalSegments];
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    return diff;
   });
 
+  const smoothedCurvatures = deltaAngles.map((_, i) => {
+    let sum = 0;
+    for (let offset = -20; offset <= 20; offset++) {
+      sum += deltaAngles[(i + offset + totalSegments) % totalSegments];
+    }
+    return sum / 41;
+  });
+
+  const curvatureScale = maxCurvature / Math.max(...smoothedCurvatures.map(Math.abs));
+  smoothedCurvatures.forEach(curv => {
+    segs.push(curv * curvatureScale);
+    ANG.push(curv);
+  });
+
+  // Elevación y puente
   HY.length = 0;
   G.XO = null;
-  for (let i = 0; i < N; i++) HY.push(0);
+  for (let i = 0; i < totalSegments; i++) HY.push(0);
 
-  const T0 = TRACKS[ti];
-  if (T0 && T0.el) {
-    for (let i = 0; i < N; i++) HY[i] = T0.el(i / N);
-  }
-  if (T0 && T0.bridge) {
-    let found = null;
-    const st = 4, ccw = (ax, ay, bx, by, cx, cy) => (cy - ay) * (bx - ax) > (by - ay) * (cx - ax);
-    for (let i = 0; i < N && !found; i += st) {
-      const a = i, b = (i + st) % N;
-      for (let j = i + 250; j < N - 250; j += st) {
-        const c = j, d = (j + st) % N;
-        if (ccw(MX[a], MY[a], MX[c], MY[c], MX[d], MY[d]) !== ccw(MX[b], MY[b], MX[c], MY[c], MX[d], MY[d]) &&
-            ccw(MX[a], MY[a], MX[b], MY[b], MX[c], MY[c]) !== ccw(MX[a], MY[a], MX[b], MY[b], MX[d], MY[d])) {
-          found = [i + 2, j + 2];
-          break;
-        }
-      }
+  const trackConfig = TRACKS[trackIndex];
+  if (trackConfig?.el) {
+    for (let i = 0; i < totalSegments; i++) {
+      HY[i] = trackConfig.el(i / totalSegments);
     }
-    if (found) {
-      G.XO = { lo: found[0], hi: found[1] };
-      for (let i = 0; i < N; i++) {
-        let dd = Math.abs(i - G.XO.hi);
-        dd = Math.min(dd, N - dd);
-        const t = Math.max(0, Math.min(1, (dd - 160) / 720));
-        HY[i] = T0.bridge * (1 - t * t * (3 - 2 * t));
+  }
+  if (trackConfig?.bridge) {
+    const crossover = findBridgeIntersection(totalSegments);
+    if (crossover) {
+      G.XO = crossover;
+      for (let i = 0; i < totalSegments; i++) {
+        let distFromBridge = Math.abs(i - crossover.hi);
+        distFromBridge = Math.min(distFromBridge, totalSegments - distFromBridge);
+        const rampFactor = Math.max(0, Math.min(1, (distFromBridge - 160) / 720));
+        HY[i] = trackConfig.bridge * (1 - rampFactor * rampFactor * (3 - 2 * rampFactor));
       }
     }
   }
 
+  // Zonas DRS (las 2 rectas más largas)
   DRSZ.length = 0;
-  const th = 0.1 * mx + 0.05, runs = [];
-  let a0 = -1;
-  for (let i = 0; i <= N; i++) {
-    const lo = i < N && Math.abs(segs[i]) < th;
-    if (lo && a0 < 0) a0 = i;
-    if (!lo && a0 >= 0) {
-      if (i - a0 >= 70) runs.push([a0 + 8, i - 8]);
-      a0 = -1;
+  const straightThreshold = 0.1 * maxCurvature + 0.05;
+  const straightRuns = [];
+  let runStart = -1;
+  for (let i = 0; i <= totalSegments; i++) {
+    const isStraight = i < totalSegments && Math.abs(segs[i]) < straightThreshold;
+    if (isStraight && runStart < 0) runStart = i;
+    if (!isStraight && runStart >= 0) {
+      if (i - runStart >= 70) straightRuns.push([runStart + 8, i - 8]);
+      runStart = -1;
     }
   }
-  runs.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]));
-  runs.slice(0, 2).forEach(r => DRSZ.push(r));
+  straightRuns.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+  straightRuns.slice(0, 2).forEach(zone => DRSZ.push(zone));
 
+  // Decoración lateral (se omite dentro y cerca de los portales del túnel)
+  const tunnelRange = trackConfig?.tunnel;
   DEC.length = 0;
-  for (let i = 0; i < N; i++) {
-    const a = [];
-    if (i % 5 === 0 && HY[i] < 1200) {
-      const h = ((i * 2654435761) >>> 0) / 4294967296, h2 = ((i * 40503 + 7) >>> 0) % 1000 / 1000;
-      a.push({ x: (i % 10 === 0 ? -1 : 1) * (1.45 + h * 0.9), t: Math.floor(h2 * 3) });
-      if (h2 > 0.55) a.push({ x: (i % 10 === 0 ? 1 : -1) * (1.6 + h * 0.8), t: Math.floor(h * 3) });
+  for (let i = 0; i < totalSegments; i++) {
+    const items = [];
+    const nearOrInsideTunnel = tunnelRange && i >= tunnelRange[0] - 12 && i <= tunnelRange[1] + 12;
+
+    if (!nearOrInsideTunnel && i % 5 === 0 && HY[i] < 1200) {
+      const hash1 = ((i * 2654435761) >>> 0) / 4294967296;
+      const hash2 = (((i * 40503 + 7) >>> 0) % 1000) / 1000;
+      const side = i % 10 === 0 ? -1 : 1;
+      items.push({ x: side * (1.45 + hash1 * 0.9), t: Math.floor(hash2 * 3) });
+      if (hash2 > 0.55) {
+        items.push({ x: -side * (1.6 + hash1 * 0.8), t: Math.floor(hash1 * 3) });
+      }
     }
-    if ((i < 50 || i >= N - 30) && i % 4 === 0) a.push({ x: 2.05, t: 9 }, { x: -2.05, t: 9 });
-    const zz = ((i - G.PIT_IN) % N + N) % N;
-    DEC.push((zz < PIT_LEN + 12 || zz > N - 16) ? a.filter(d => d.x < 0) : a);
+
+    if (!nearOrInsideTunnel && (i < 50 || i >= totalSegments - 30) && i % 4 === 0) {
+      items.push({ x: 2.05, t: 9 }, { x: -2.05, t: 9 });
+    }
+
+    const pitOffset = ((i - G.PIT_IN) % totalSegments + totalSegments) % totalSegments;
+    const isPitZone = pitOffset < PIT_LEN + 12 || pitOffset > totalSegments - 16;
+    DEC.push(isPitZone ? items.filter(dec => dec.x < 0) : items);
   }
 }
 
@@ -155,125 +236,177 @@ export const MH = 96;
 export const mc = document.createElement('canvas');
 mc.width = MW;
 mc.height = MH;
-let minX, maxX, minY, maxY, ms, ox, oy;
 
-export const mp = i => {
-  i = (i % G.N + G.N) % G.N;
-  return [ox + (MX[i] - minX) * ms, oy + (MY[i] - minY) * ms];
-};
+let minX, maxX, minY, maxY, mapScale, offsetX, offsetY;
+
+export function mp(segmentIndex) {
+  const wrapped = ((segmentIndex % G.N) + G.N) % G.N;
+  return [
+    offsetX + (MX[wrapped] - minX) * mapScale,
+    offsetY + (MY[wrapped] - minY) * mapScale
+  ];
+}
 
 export function drawMini() {
-  const N = G.N;
+  const totalSegments = G.N;
   minX = Math.min(...MX);
   maxX = Math.max(...MX);
   minY = Math.min(...MY);
   maxY = Math.max(...MY);
-  ms = Math.min((MW - 12) / (maxX - minX), (MH - 12) / (maxY - minY));
-  ox = (MW - (maxX - minX) * ms) / 2;
-  oy = (MH - (maxY - minY) * ms) / 2;
-  const m = mc.getContext('2d');
-  m.clearRect(0, 0, MW, MH);
-  m.lineCap = 'round';
-  m.lineJoin = 'round';
-  m.beginPath();
-  for (let i = 0; i <= N; i += 4) {
-    const [a, b] = mp(i);
-    i ? m.lineTo(a, b) : m.moveTo(a, b);
+  mapScale = Math.min((MW - 12) / (maxX - minX), (MH - 12) / (maxY - minY));
+  offsetX = (MW - (maxX - minX) * mapScale) / 2;
+  offsetY = (MH - (maxY - minY) * mapScale) / 2;
+
+  const ctx = mc.getContext('2d');
+  ctx.clearRect(0, 0, MW, MH);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Borde negro exterior
+  ctx.beginPath();
+  for (let i = 0; i <= totalSegments; i += 4) {
+    const [px, py] = mp(i);
+    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
   }
-  m.lineWidth = 7;
-  m.strokeStyle = '#000';
-  m.stroke();
-  for (let i = 0; i < N; i += 4) {
-    const v = Math.abs(segs[i]), [a, b] = mp(i), [a2, b2] = mp(i + 4);
-    m.beginPath();
-    m.moveTo(a, b);
-    m.lineTo(a2, b2);
-    m.lineWidth = 4;
-    m.strokeStyle = v < 1 ? '#3ddc5a' : v < 2.8 ? '#ffe14a' : v < 4.2 ? '#ff9a1f' : '#ff3b30';
-    m.stroke();
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
+
+  // Trazado coloreado por dificultad de curva
+  for (let i = 0; i < totalSegments; i += 4) {
+    const curvature = Math.abs(segs[i]);
+    const [x1, y1] = mp(i);
+    const [x2, y2] = mp(i + 4);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle =
+      curvature < 1 ? '#3ddc5a' :
+      curvature < 2.8 ? '#ffe14a' :
+      curvature < 4.2 ? '#ff9a1f' : '#ff3b30';
+    ctx.stroke();
   }
+
+  // Resaltado del túnel en cian
+  const tunnelRange = TRACKS[G.track]?.tunnel;
+  if (tunnelRange) {
+    ctx.save();
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 6.5;
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    for (let i = tunnelRange[0]; i <= tunnelRange[1]; i += 4) {
+      const [px, py] = mp(i);
+      i === tunnelRange[0] ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Marca de puente elevado
   if (G.XO) {
     const [bx, by] = mp(G.XO.hi);
-    m.strokeStyle = '#ffd400';
-    m.lineWidth = 2;
-    m.strokeRect(bx - 4, by - 4, 8, 8);
+    ctx.strokeStyle = '#ffd400';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx - 4, by - 4, 8, 8);
   }
-  const [a, b] = mp(0), [a2, b2] = mp(3), ang = Math.atan2(b2 - b, a2 - a) + Math.PI / 2;
-  m.strokeStyle = '#fff';
-  m.lineWidth = 2;
-  m.beginPath();
-  m.moveTo(a - Math.cos(ang) * 4, b - Math.sin(ang) * 4);
-  m.lineTo(a + Math.cos(ang) * 4, b + Math.sin(ang) * 4);
-  m.stroke();
-  m.strokeStyle = '#00ff88';
-  m.lineWidth = 1.3;
-  DRSZ.forEach(z => {
-    m.beginPath();
-    for (let i = z[0]; i <= z[1]; i += 4) {
-      const q = mp(i);
-      i === z[0] ? m.moveTo(q[0], q[1]) : m.lineTo(q[0], q[1]);
+
+  // Línea de meta
+  const [startX, startY] = mp(0);
+  const [nextX, nextY] = mp(3);
+  const startAngle = Math.atan2(nextY - startY, nextX - startX) + Math.PI / 2;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(startX - Math.cos(startAngle) * 4, startY - Math.sin(startAngle) * 4);
+  ctx.lineTo(startX + Math.cos(startAngle) * 4, startY + Math.sin(startAngle) * 4);
+  ctx.stroke();
+
+  // Zonas DRS
+  ctx.strokeStyle = '#00ff88';
+  ctx.lineWidth = 1.3;
+  DRSZ.forEach(zone => {
+    ctx.beginPath();
+    for (let i = zone[0]; i <= zone[1]; i += 4) {
+      const [px, py] = mp(i);
+      i === zone[0] ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
     }
-    m.stroke();
+    ctx.stroke();
   });
 }
 
-export function loadBest(i) {
+export function loadBest(trackIndex) {
   try {
-    const v = localStorage.getItem('f1b' + i);
-    return v ? +v : null;
-  } catch (e) {
+    const stored = localStorage.getItem('f1b' + trackIndex);
+    return stored ? +stored : null;
+  } catch (err) {
     return null;
   }
 }
 
-export function setTrack(i) {
+export function setTrack(trackIndex) {
   G.bests[G.track] = G.best;
-  G.track = i;
-  G.best = G.bests[i] != null ? G.bests[i] : loadBest(i);
-  build(TRACKS[i].cp, TRACKS[i].len, TRACKS[i].mx, i);
+  G.track = trackIndex;
+  G.best = G.bests[trackIndex] != null ? G.bests[trackIndex] : loadBest(trackIndex);
+  const track = TRACKS[trackIndex];
+  build(track.cp, track.len, track.mx, trackIndex);
   drawMini();
 }
 
-export function toggleTrack(d) {
+export function toggleTrack(direction) {
   if (G.nUn > 1 && !G.pitMode && !G.ch && G.forceT == null) {
-    setTrack((G.track + (d || 1) + G.nUn) % G.nUn);
+    setTrack((G.track + (direction || 1) + G.nUn) % G.nUn);
   }
 }
 
-export function pickTire(i) {
-  const s = G.s;
-  G.sel = i;
-  G.tire = TIRES[i];
+export function pickTire(tireIndex) {
+  const state = G.s;
+  G.sel = tireIndex;
+  G.tire = TIRES[tireIndex];
+
   if (G.pitMode) {
     G.pitMode = false;
-    s.wear = 0;
-    s.tmp = 55;
-    s.pitT = 2.6;
-    s.pm = 0;
-    s.pitHit = false;
-    s.pitJudged = false;
-    s.pit = false;
-    s.hp = Math.min(maxHp(), s.hp + 35);
+    state.wear = 0;
+    state.tmp = 55;
+    state.pitT = 2.6;
+    state.pm = 0;
+    state.pitHit = false;
+    state.pitJudged = false;
+    state.pit = false;
+    state.hp = Math.min(maxHp(), state.hp + 35);
   } else {
-    s.hp = maxHp();
+    state.hp = maxHp();
     G.forceT = null;
-    try { localStorage.removeItem('f1force'); } catch (e) {}
-    s.qCars = s.cars;
-    s.cars = [];
-    s.items = [];
-    s.nit = 100;
+    try { localStorage.removeItem('f1force'); } catch (err) {}
+    state.qCars = state.cars;
+    state.cars = [];
+    state.items = [];
+    state.nit = 100;
     G.qAsk = true;
   }
   G.menu = false;
 }
 
-export const trackAt = (f, off) => {
-  const N = G.N, i = Math.floor(f), u = f - i, a = ((i % N) + N) % N, b = (a + 1) % N;
-  const t = Math.atan2(MY[b] - MY[a], MX[b] - MX[a]);
-  return [MX[a] + (MX[b] - MX[a]) * u - Math.sin(t) * off * 10 * G.MS, MY[a] + (MY[b] - MY[a]) * u + Math.cos(t) * off * 10 * G.MS, t];
-};
+export function trackAt(segmentFloat, lateralOffset) {
+  const totalSegments = G.N;
+  const baseIdx = Math.floor(segmentFloat);
+  const frac = segmentFloat - baseIdx;
+  const idxA = ((baseIdx % totalSegments) + totalSegments) % totalSegments;
+  const idxB = (idxA + 1) % totalSegments;
+  const tangent = Math.atan2(MY[idxB] - MY[idxA], MX[idxB] - MX[idxA]);
+  const halfWidth = 10 * G.MS;
 
-export const trkTang = pos => {
-  const N = G.N, i = Math.floor(pos / segL) % N, j = (i + 1) % N;
-  return Math.atan2(MY[j] - MY[i], MX[j] - MX[i]);
-};
+  return [
+    MX[idxA] + (MX[idxB] - MX[idxA]) * frac - Math.sin(tangent) * lateralOffset * halfWidth,
+    MY[idxA] + (MY[idxB] - MY[idxA]) * frac + Math.cos(tangent) * lateralOffset * halfWidth,
+    tangent
+  ];
+}
+
+export function trkTang(trackPos) {
+  const totalSegments = G.N;
+  const idxA = Math.floor(trackPos / segL) % totalSegments;
+  const idxB = (idxA + 1) % totalSegments;
+  return Math.atan2(MY[idxB] - MY[idxA], MX[idxB] - MX[idxA]);
+}

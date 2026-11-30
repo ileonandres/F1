@@ -1,6 +1,6 @@
 import { x, W, H, HZ, segL, roadW, camH, camD, DRAW, MAX, LAPS, PIT_LEN, G, TIRES, TOD, UPG, UCOST, SL, maxHp, wrapA, fmt, shd, rgbaH } from './state.js';
 import { snd } from './audio.js';
-import { TRACKS, MX, MY, segs, DEC, HY, MW, MH, mc, mp, trackAt, trkTang } from './tracks.js';
+import { TRACKS, MX, MY, segs, DEC, HY, MW, MH, mc, mp, trackAt, trkTang, inTunnel } from './tracks.js';
 import { drawStars } from './sky.js';
 import { standRows } from './physics.js';
 
@@ -583,12 +583,62 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
     }
   }
 
-  const getTrackElevation = segFloat => {
+    const getTrackElevation = segFloat => {
     const i0 = ((Math.floor(segFloat) % totalSegments) + totalSegments) % totalSegments;
     const i1 = (i0 + 1) % totalSegments;
     const frac = segFloat - Math.floor(segFloat);
     return ((HY[i0] || 0) * (1 - frac) + (HY[i1] || 0) * frac) * heightScale;
   };
+
+  // Túnel iluminado en 3D continuo (cámara libre)
+  if (trackData.tunnel) {
+    const [tunnelStart, tunnelEnd] = trackData.tunnel;
+    const tunnelSegments = [];
+    const scanStart = Math.floor(currentSegFloat) - 40;
+    const scanEnd = Math.floor(currentSegFloat) + 220;
+
+    for (let i = scanStart; i <= scanEnd; i++) {
+      const segIdx = ((i % totalSegments) + totalSegments) % totalSegments;
+      if (segIdx < tunnelStart || segIdx >= tunnelEnd) continue;
+
+      const pos1 = trackAt(i, 0);
+      const pos2 = trackAt(i + 1, 0);
+      const proj1 = project3D(pos1[0], pos1[1], getTrackElevation(i));
+      const proj2 = project3D(pos2[0], pos2[1], getTrackElevation(i + 1));
+
+      if (proj1 && proj2) {
+        tunnelSegments.push({
+          segIdx,
+          proj1,
+          proj2,
+          z: (proj1.zc + proj2.zc) * 0.5,
+          isPortal: segIdx === tunnelStart || segIdx === tunnelEnd - 1
+        });
+      }
+    }
+
+    tunnelSegments.sort((a, b) => b.z - a.z);
+    for (const seg of tunnelSegments) {
+      const { segIdx, proj1, proj2, isPortal } = seg;
+      const isAlt = Math.floor(segIdx / 3) % 2;
+      const height1 = proj1.w * 1.45;
+      const height2 = proj2.w * 1.45;
+      const wallCol = isPortal ? '#8d96a6' : (isAlt ? '#222630' : '#2b303c');
+      const roofCol = isPortal ? '#747d8c' : (isAlt ? '#151820' : '#1b1f29');
+
+      quad(proj1.sx - proj1.w * 1.25, proj1.sy, proj1.w * 0.14, proj2.sx - proj2.w * 1.25, proj2.sy, proj2.w * 0.14, wallCol);
+      quad(proj1.sx - proj1.w * 1.25, proj1.sy - height1, proj1.w * 0.14, proj2.sx - proj2.w * 1.25, proj2.sy - height2, proj2.w * 0.14, wallCol);
+      quad(proj1.sx + proj1.w * 1.25, proj1.sy, proj1.w * 0.14, proj2.sx + proj2.w * 1.25, proj2.sy, proj2.w * 0.14, wallCol);
+      quad(proj1.sx + proj1.w * 1.25, proj1.sy - height1, proj1.w * 0.14, proj2.sx + proj2.w * 1.25, proj2.sy - height2, proj2.w * 0.14, wallCol);
+      quad(proj1.sx, proj1.sy - height1, proj1.w * 1.38, proj2.sx, proj2.sy - height2, proj2.w * 1.38, roofCol);
+
+      if (segIdx % 8 === 0) {
+        quad(proj1.sx, proj1.sy - height1 * 0.96, proj1.w * 0.42, proj2.sx, proj2.sy - height2 * 0.96, proj2.w * 0.42, '#9ef6ff');
+        quad(proj1.sx - proj1.w * 1.18, proj1.sy - height1 * 0.45, proj1.w * 0.04, proj2.sx - proj2.w * 1.18, proj2.sy - height2 * 0.45, proj2.w * 0.04, '#ffaa00');
+        quad(proj1.sx + proj1.w * 1.18, proj1.sy - height1 * 0.45, proj1.w * 0.04, proj2.sx + proj2.w * 1.18, proj2.sy - height2 * 0.45, proj2.w * 0.04, '#ffaa00');
+      }
+    }
+  }
 
   const renderables = [];
 
@@ -908,6 +958,37 @@ function topView(GG, RD, RB, T, TH, ti) {
       }
       x.restore();
     }
+  }
+
+  if (TH.tunnel) {
+    const [tunnelStart, tunnelEnd] = TH.tunnel;
+    x.save();
+    x.translate(cxS, cyS);
+    x.rotate(R);
+    x.scale(S, S);
+    x.translate(-carx, -cary);
+    x.lineJoin = 'round';
+    x.beginPath();
+    let started = false;
+    for (let i = r0; i <= r1; i++) {
+      const idx = ((i % N) + N) % N;
+      if (idx >= tunnelStart && idx <= tunnelEnd) {
+        const q = P(i);
+        if (!started) { x.moveTo(q[0], q[1]); started = true; }
+        else x.lineTo(q[0], q[1]);
+      } else {
+        started = false;
+      }
+    }
+    x.lineWidth = 2.55 * rw;
+    x.strokeStyle = 'rgba(20, 26, 38, 0.78)';
+    x.stroke();
+    x.lineWidth = 0.25 * rw;
+    x.setLineDash([1.2, 2.2]);
+    x.strokeStyle = 'rgba(0, 229, 255, 0.75)';
+    x.stroke();
+    x.setLineDash([]);
+    x.restore();
   }
 
   const rel = (((0 - ii) % N) + N) % N, rl = rel > N / 2 ? rel - N : rel;
@@ -1579,6 +1660,32 @@ export function draw() {
         }
       }
 
+      // Túnel en vista principal (paredes, techo, luces LED y portales)
+      if (TH.tunnel) {
+        const segIdx = ((p.i % N) + N) % N;
+        const [tunnelStart, tunnelEnd] = TH.tunnel;
+        if (segIdx >= tunnelStart && segIdx <= tunnelEnd) {
+          const isPortal = segIdx === tunnelStart || segIdx === tunnelEnd;
+          const roofH1 = p.s1 * 2150 * kk;
+          const roofH2 = p.s2 * 2150 * kk;
+          const wallCol = isPortal ? '#9aa3b2' : (alt ? '#222630' : '#2c313d');
+          const roofCol = isPortal ? '#7b8494' : (alt ? '#12151c' : '#181c26');
+
+          quad(p.x1 - p.w1 * 1.24, p.y1 - roofH1 * 0.5, p.w1 * 0.14, p.x2 - p.w2 * 1.24, p.y2 - roofH2 * 0.5, p.w2 * 0.14, wallCol);
+          quad(p.x1 + p.w1 * 1.24, p.y1 - roofH1 * 0.5, p.w1 * 0.14, p.x2 + p.w2 * 1.24, p.y2 - roofH2 * 0.5, p.w2 * 0.14, wallCol);
+          quad(p.x1, p.y1 - roofH1, p.w1 * 1.38, p.x2, p.y2 - roofH2, p.w2 * 1.38, roofCol);
+
+          if (isPortal) {
+            quad(p.x1, p.y1 - roofH1 * 1.08, p.w1 * 1.44, p.x2, p.y2 - roofH2 * 1.08, p.w2 * 1.44, '#aeb7c4');
+            quad(p.x1, p.y1 - roofH1 * 0.94, p.w1 * 0.72, p.x2, p.y2 - roofH2 * 0.94, p.w2 * 0.72, '#00e5ff');
+          } else if (segIdx % 7 === 0) {
+            quad(p.x1, p.y1 - roofH1 * 0.96, p.w1 * 0.44, p.x2, p.y2 - roofH2 * 0.96, p.w2 * 0.44, '#b8f8ff');
+            quad(p.x1 - p.w1 * 1.15, p.y1 - roofH1 * 0.42, p.w1 * 0.04, p.x2 - p.w2 * 1.15, p.y2 - roofH2 * 0.42, p.w2 * 0.04, '#ffaa00');
+            quad(p.x1 + p.w1 * 1.15, p.y1 - roofH1 * 0.42, p.w1 * 0.04, p.x2 + p.w2 * 1.15, p.y2 - roofH2 * 0.42, p.w2 * 0.04, '#ffaa00');
+          }
+        }
+      }
+
       if (s.wet > 0.05) {
         quad(p.x1, p.y1, p.w1 * 0.98, p.x2, p.y2, p.w2 * 0.98, rgbaH(T.sky[1], 0.1 * s.wet));
         if (p.i % 11 < 3) {
@@ -1673,10 +1780,19 @@ export function draw() {
     x.fillStyle = fgr;
     x.fillRect(0, HZ, W, 75 + 55 * s.wet);
   }
+
+  const playerInTunnel = inTunnel(Math.floor(s.pos / segL));
+
   if (T.tint) {
     x.fillStyle = T.tint;
     x.fillRect(0, camMode === 3 ? 0 : HZ, W, camMode === 3 ? H : H - HZ);
   }
+
+  if (playerInTunnel && camMode !== 3) {
+    x.fillStyle = 'rgba(4, 10, 24, 0.48)';
+    x.fillRect(0, 0, W, H);
+  }
+
   if (LG.length) {
     x.save();
     x.globalCompositeOperation = 'lighter';
@@ -1700,7 +1816,8 @@ export function draw() {
     }
     x.restore();
   }
-  if (T.lights && G.lightsOn && (camMode === 0 || camMode === 4)) {
+
+  if (((T.lights && G.lightsOn) || playerInTunnel) && (camMode === 0 || camMode === 4)) {
     x.save();
     x.globalCompositeOperation = 'lighter';
     const gl = x.createLinearGradient(0, H, 0, HZ + 30);
