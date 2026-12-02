@@ -39,6 +39,19 @@ export const UPG = [
 
 export const UCOST = [250, 500, 900];
 export const NAMES = ['M. Duarte', 'L. Okafor', 'S. Lindqvist', 'R. Petrov', 'H. Nakamura', 'D. Costa', 'J. Moreau', 'A. Haddad', 'T. Brandt', 'E. Silva', 'K. Novak', 'P. Ortega', 'V. Laurent', 'N. Fischer', 'C. Mendes', 'I. Kovac', 'B. Andersen', 'Y. Sato', 'F. Rivera'];
+export const VIDA_MAXIMA_RIVAL = 100;
+export const COLORES_ESCUDERIAS = [
+  '#dc0000', // Ferrari (compañero)
+  '#1e3a8a', '#1e3a8a', // Red Bull
+  '#00d2be', '#b8c2cc', // Mercedes
+  '#ff8000', '#ff8000', // McLaren
+  '#006f62', '#006f62', // Aston Martin
+  '#0093cc', '#ff5aa5', // Alpine
+  '#005aff', '#005aff', // Williams
+  '#2b45d4', '#e8ecf2', // Racing Bulls
+  '#52e252', '#52e252', // Kick Sauber
+  '#d4d8de', '#9aa0a6'  // Haas
+];
 export const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const SL = [3, 5, 8];
 
@@ -58,7 +71,7 @@ export const G = {
   tire: TIRES[3],
   track: 0,
   nUn: 1,
-  bests: Array(15).fill(null),
+  bests: Array(20).fill(null),
   pitMode: false,
   shop: false,
   stage: 0,

@@ -1,6 +1,6 @@
-import { x, W, H, HZ, segL, roadW, camH, camD, DRAW, MAX, LAPS, PIT_LEN, G, TIRES, TOD, UPG, UCOST, SL, maxHp, wrapA, fmt, shd, rgbaH } from './state.js';
+import { x, W, H, HZ, segL, roadW, camH, camD, DRAW, MAX, LAPS, PIT_LEN, G, TIRES, TOD, UPG, UCOST, SL, VIDA_MAXIMA_RIVAL, maxHp, wrapA, fmt, shd, rgbaH } from './state.js';
 import { snd } from './audio.js';
-import { TRACKS, MX, MY, segs, DEC, HY, MW, MH, mc, mp, trackAt, trkTang, inTunnel } from './tracks.js';
+import { TRACKS, MX, MY, segs, DEC, HY, MW, MH, mc, mp, SALIDAS_BOXES, trackAt, trkTang, inTunnel } from './tracks.js';
 import { drawStars } from './sky.js';
 import { standRows } from './physics.js';
 
@@ -12,6 +12,189 @@ function quad(x1, y1, w1, x2, y2, w2, col) {
   x.lineTo(x2 + w2, y2);
   x.lineTo(x2 - w2, y2);
   x.fill();
+}
+
+function poly(pts, col) {
+  x.fillStyle = col;
+  x.beginPath();
+  x.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) x.lineTo(pts[i][0], pts[i][1]);
+  x.closePath();
+  x.fill();
+}
+
+function dibujarBarraVidaRival(centroX, topeY, anchoBarra, vidaActual) {
+  if (vidaActual >= VIDA_MAXIMA_RIVAL || anchoBarra < 8) return;
+  const fraccion = Math.max(0, Math.min(1, vidaActual / VIDA_MAXIMA_RIVAL));
+  const alto = 2;
+  x.fillStyle = 'rgba(0,0,0,0.65)';
+  x.fillRect(centroX - anchoBarra / 2, topeY - 4, anchoBarra, alto + 1);
+  x.fillStyle = fraccion > 0.5 ? '#3ddc5a' : fraccion > 0.25 ? '#ffd400' : '#ff3b30';
+  x.fillRect(centroX - anchoBarra / 2, topeY - 4, anchoBarra * fraccion, alto);
+}
+
+function dibujarCieloDireccional(tiempoDia, indiceHora, horizonteY, posicionSolY, diferenciaSol) {
+  const gradienteBase = x.createLinearGradient(0, 0, 0, horizonteY);
+  gradienteBase.addColorStop(0, tiempoDia.sky[0]);
+  gradienteBase.addColorStop(1, tiempoDia.sky[1]);
+  x.fillStyle = gradienteBase;
+  x.fillRect(0, 0, W, horizonteY + 1);
+
+  const factorLuzEn = posX => {
+    const angulo = ((diferenciaSol - (posX - W / 2)) / 960) * Math.PI;
+    return 0.5 + 0.5 * Math.cos(angulo);
+  };
+  const intensidadSombra = [0.54, 0.80, 0.42][indiceHora] || 0.54;
+  const gradienteSombra = x.createLinearGradient(0, 0, W, 0);
+  for (const parada of [0, 0.5, 1]) {
+    const oscuridad = Math.pow(1 - factorLuzEn(parada * W), 1.2) * intensidadSombra;
+    gradienteSombra.addColorStop(parada, 'rgba(6, 7, 26, ' + oscuridad.toFixed(3) + ')');
+  }
+  x.fillStyle = gradienteSombra;
+  x.fillRect(0, 0, W, horizonteY + 1);
+
+  const solEnPantallaX = W / 2 + diferenciaSol;
+  if (Math.abs(diferenciaSol) < 620) {
+    const radioHalo = indiceHora === 1 ? 320 : 260;
+    const resplandor = x.createRadialGradient(solEnPantallaX, posicionSolY, 4, solEnPantallaX, posicionSolY, radioHalo);
+    const colorHalo = indiceHora === 1 ? '255, 205, 115' : indiceHora === 0 ? '255, 250, 215' : '185, 210, 255';
+    const opacidadHalo = indiceHora === 1 ? 0.62 : indiceHora === 0 ? 0.42 : 0.24;
+    resplandor.addColorStop(0, 'rgba(' + colorHalo + ', ' + opacidadHalo + ')');
+    resplandor.addColorStop(1, 'rgba(' + colorHalo + ', 0)');
+    x.fillStyle = resplandor;
+    x.fillRect(0, 0, W, horizonteY + 1);
+  }
+}
+
+function dibujarPaisajeVariado(fondoX, horizonteY, colorMontana, indiceHora, temaPista) {
+  const cicloPanorama = 2400;
+  const esCosta = Boolean(temaPista.costa || temaPista.sc === 5);
+
+  if (esCosta) {
+    x.fillStyle = shd('#1678be', [1, 0.72, 0.28][indiceHora]);
+    x.fillRect(0, horizonteY - 14, W, 14);
+  }
+
+  // Capa lejana suave para profundidad
+  const colorLejano = shd(colorMontana, 0.72);
+  x.fillStyle = colorLejano;
+  for (let sector = 0; sector < 4; sector++) {
+    const baseX = (((sector * 600 + fondoX * 0.65) % cicloPanorama) + cicloPanorama) % cicloPanorama - 300;
+    if (baseX < -420 || baseX > W + 420) continue;
+    x.beginPath();
+    x.moveTo(baseX - 300, horizonteY);
+    if (sector === 0) {
+      x.lineTo(baseX - 180, horizonteY - 46);
+      x.lineTo(baseX - 60, horizonteY - 28);
+      x.lineTo(baseX + 70, horizonteY - 58);
+      x.lineTo(baseX + 200, horizonteY - 34);
+    } else if (sector === 1) {
+      x.quadraticCurveTo(baseX, horizonteY - 12, baseX + 300, horizonteY);
+    } else if (sector === 2) {
+      x.lineTo(baseX - 210, horizonteY - 36);
+      x.lineTo(baseX - 80, horizonteY - 36);
+      x.lineTo(baseX + 40, horizonteY - 20);
+      x.lineTo(baseX + 190, horizonteY - 40);
+    } else {
+      x.lineTo(baseX - 150, horizonteY - 28);
+      x.lineTo(baseX + 90, horizonteY - 42);
+    }
+    x.lineTo(baseX + 300, horizonteY);
+    x.fill();
+  }
+
+  // Capa principal variada: cordillera, llanura, mesetas/colinas y costa/ciudad
+  for (let zona = 0; zona < 4; zona++) {
+    const centroX = (((zona * 600 + fondoX) % cicloPanorama) + cicloPanorama) % cicloPanorama - 300;
+    if (centroX < -420 || centroX > W + 420) continue;
+
+    x.fillStyle = colorMontana;
+    if (zona === 0) {
+      // Zona 1: Cordillera de picos altos y escarpados
+      const picos = [[-220, 48], [-120, 76], [-20, 42], [90, 84], [210, 52]];
+      x.beginPath();
+      x.moveTo(centroX - 300, horizonteY);
+      picos.forEach(([dx, alto]) => x.lineTo(centroX + dx, horizonteY - alto));
+      x.lineTo(centroX + 300, horizonteY);
+      x.fill();
+      if (temaPista.sc === 4 || temaPista.sc === 7) {
+        x.fillStyle = temaPista.sc === 7 ? '#ff6a00' : (indiceHora === 2 ? '#9aa8c8' : '#fff');
+        for (const [dx, alto] of [[-120, 76], [90, 84]]) {
+          x.beginPath();
+          x.moveTo(centroX + dx - 16, horizonteY - alto + 18);
+          x.lineTo(centroX + dx, horizonteY - alto);
+          x.lineTo(centroX + dx + 16, horizonteY - alto + 18);
+          x.fill();
+        }
+      }
+    } else if (zona === 1) {
+      // Zona 2: Llanura abierta con suaves ondulaciones y árboles o molinos lejanos
+      x.fillStyle = shd(colorMontana, 0.9);
+      x.beginPath();
+      x.moveTo(centroX - 300, horizonteY);
+      x.quadraticCurveTo(centroX - 100, horizonteY - 9, centroX + 80, horizonteY - 5);
+      x.quadraticCurveTo(centroX + 200, horizonteY - 10, centroX + 300, horizonteY);
+      x.fill();
+      x.fillStyle = shd(temaPista.g[1], [0.85, 0.7, 0.35][indiceHora]);
+      for (const offsetArb of [-180, -155, -20, 140, 170]) {
+        x.beginPath();
+        x.arc(centroX + offsetArb, horizonteY - 6, 8, 0, 7);
+        x.fill();
+      }
+    } else if (zona === 2) {
+      // Zona 3: Mesetas escalonadas y colinas anchas
+      x.beginPath();
+      x.moveTo(centroX - 280, horizonteY);
+      x.lineTo(centroX - 220, horizonteY - 42);
+      x.lineTo(centroX - 100, horizonteY - 42);
+      x.lineTo(centroX - 40, horizonteY - 18);
+      x.quadraticCurveTo(centroX + 80, horizonteY - 54, centroX + 220, horizonteY - 22);
+      x.lineTo(centroX + 290, horizonteY);
+      x.fill();
+    } else {
+      // Zona 4: Acantilados con faro y veleros (costa) o silueta urbana/bosque
+      if (esCosta || temaPista.sc === 2 || temaPista.sc === 3) {
+        if (esCosta) {
+          x.beginPath();
+          x.moveTo(centroX - 280, horizonteY);
+          x.lineTo(centroX - 200, horizonteY - 38);
+          x.lineTo(centroX - 60, horizonteY - 34);
+          x.lineTo(centroX + 20, horizonteY - 10);
+          x.lineTo(centroX + 180, horizonteY - 10);
+          x.lineTo(centroX + 240, horizonteY);
+          x.fill();
+          x.fillStyle = '#f2f2f4';
+          x.fillRect(centroX - 110, horizonteY - 60, 7, 26);
+          x.fillStyle = '#e10600';
+          x.fillRect(centroX - 110, horizonteY - 54, 7, 6);
+          x.fillStyle = '#ffe994';
+          x.fillRect(centroX - 111, horizonteY - 64, 9, 4);
+          for (const vx of [80, 170]) {
+            x.fillStyle = '#fff';
+            x.beginPath();
+            x.moveTo(centroX + vx, horizonteY - 14);
+            x.lineTo(centroX + vx + 8, horizonteY - 32);
+            x.lineTo(centroX + vx + 12, horizonteY - 14);
+            x.fill();
+          }
+        } else {
+          const edificios = [[-220, 44, 38], [-160, 62, 34], [-100, 38, 42], [-30, 74, 36], [40, 52, 44], [120, 66, 38], [190, 42, 40]];
+          for (const [bx, alto, ancho] of edificios) {
+            x.fillStyle = shd(colorMontana, 0.95);
+            x.fillRect(centroX + bx, horizonteY - alto, ancho, alto);
+          }
+        }
+      } else {
+        x.beginPath();
+        x.moveTo(centroX - 280, horizonteY);
+        for (let dx = -240; dx <= 240; dx += 40) {
+          x.lineTo(centroX + dx, horizonteY - (22 + Math.abs((dx * 17) % 32)));
+        }
+        x.lineTo(centroX + 280, horizonteY);
+        x.fill();
+      }
+    }
+  }
 }
 
 function groundShadow(cx, by, rx, ry) {
@@ -376,11 +559,19 @@ function buildTex(GG, RD, RB, key) {
   };
 
   const pz0 = PIT_IN, pz1 = PIT_IN + 110, pz2 = PIT_IN + PIT_LEN - 35, pz3 = PIT_IN + PIT_LEN;
+  if (TRACKS[G.track]?.costa) {
+    drawFlatSegs(0, N, 5.2, 7.2 * rw, '#1574b8', null);
+    drawFlatSegs(0, N, 1.55, 0.8 * rw, '#e2c888', null);
+  }
   dashSegs(pz3, pz0 + N, 0, 2.4 * rw, RB[0], RB[1]);
   dashSegs(pz1, pz2, 0, 2.4 * rw, RB[0], RB[1]);
   [[pz0, pz1], [pz2, pz3]].forEach(r => dashSegs(r[0], r[1], -1.08, 0.2 * rw, RB[0], RB[1]));
   drawFlatSegs(0, N, 0, 2 * rw, RD[0], null);
   drawFlatSegs(0, N, 0, 0.07, 'rgba(235,235,235,.75)', [0.9, 1.5]);
+
+  for (const sal of SALIDAS_BOXES) {
+    drawFlatSegs(sal.inicio, sal.inicio + sal.largo, 1.55, 0.9 * rw, '#3a3a40', null);
+  }
 
   g.fillStyle = '#3a3a40';
   g.beginPath();
@@ -419,7 +610,7 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
 
   const groundTex = G.TEX;
   const focalLength = 300;
-  const baseCamHeight = 1.8;
+  const baseCamHeight = 1.55;
   const followDist = 4.6;
   const currentSegFloat = state.pos / segL;
   const roadHalfWidth = 10 * G.MS;
@@ -439,8 +630,9 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
   const camX = carX - forwardX * followDist;
   const camY = carY - forwardY * followDist;
 
-  // Elevación actual y pendiente para dar sensación real de altura en cámara libre
-  const heightScale = 0.0026;
+  // Escala vertical y tamaño de auto unificados con las demás vistas en proporción al ancho de pista
+  const escalaAlturaVistaLibre = (roadHalfWidth / roadW) * 0.66;
+  const heightScale = escalaAlturaVistaLibre;
   const segFloor = Math.floor(currentSegFloat);
   const segFrac = currentSegFloat - segFloor;
   const groundElev = (HY[segFloor % totalSegments] || 0) * (1 - segFrac) + (HY[(segFloor + 1) % totalSegments] || 0) * segFrac;
@@ -534,6 +726,10 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
       const fadeAlpha = z > 200 ? Math.max(0, 1 - (z - 200) / 80) : 1;
       if (fadeAlpha <= 0.02) continue;
 
+      const dHi = ((idx1 - G.XO.hi) % totalSegments + totalSegments) % totalSegments;
+      const absDist = Math.abs(dHi > totalSegments / 2 ? dHi - totalSegments : dHi);
+      const isOpenSpan = absDist <= 170;
+
       x.save();
       x.globalAlpha = fadeAlpha;
 
@@ -544,20 +740,66 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
         'rgba(0,0,0,0.34)'
       );
 
-      // Pilares estructurales con zapata
-      if (h1 > 220 && idx1 % 18 === 0) {
+      if (!isOpenSpan) {
+        // Terraplén / viaducto sólido de subida hacia el puente
+        poly([
+          [projDeck1.sx - projDeck1.w * 1.15, projDeck1.sy],
+          [projDeck2.sx - projDeck2.w * 1.15, projDeck2.sy],
+          [projDeck2.sx - projDeck2.w * 1.62, projGround2.sy],
+          [projDeck1.sx - projDeck1.w * 1.62, projGround1.sy]
+        ], isAlt ? '#6a707c' : '#585e6a');
+        poly([
+          [projDeck1.sx + projDeck1.w * 1.15, projDeck1.sy],
+          [projDeck2.sx + projDeck2.w * 1.15, projDeck2.sy],
+          [projDeck2.sx + projDeck2.w * 1.62, projGround2.sy],
+          [projDeck1.sx + projDeck1.w * 1.62, projGround1.sy]
+        ], isAlt ? '#4c525c' : '#3e434d');
+        poly([
+          [projDeck1.sx - projDeck1.w * 1.15, projDeck1.sy],
+          [projDeck1.sx + projDeck1.w * 1.15, projDeck1.sy],
+          [projDeck1.sx + projDeck1.w * 1.15, projGround1.sy],
+          [projDeck1.sx - projDeck1.w * 1.15, projGround1.sy]
+        ], '#383d46');
+      } else if (h1 > 220 && idx1 % 18 === 0) {
+        // Pilares estructurales con zapata
         x.fillStyle = '#525660';
         for (const sideDir of [-0.95, 0.95]) {
           const pillarW = Math.max(2.5, projDeck1.w * 0.16);
           const pillarH = Math.max(0, projGround1.sy - projDeck1.sy);
           x.fillRect(projDeck1.sx + sideDir * projDeck1.w - pillarW / 2, projDeck1.sy, pillarW, pillarH);
+          x.fillStyle = '#707684';
+          x.fillRect(projDeck1.sx + sideDir * projDeck1.w - pillarW * 0.75, projGround1.sy - Math.max(2, pillarW * 0.45), pillarW * 1.5, Math.max(2, pillarW * 0.45));
+          x.fillStyle = '#525660';
         }
       }
 
-      // Tablero lateral, pianitos y asfalto
-      const deckThick1 = Math.max(2, projDeck1.w * 0.24);
-      const deckThick2 = Math.max(2, projDeck2.w * 0.24);
-      quad(projDeck1.sx, projDeck1.sy + deckThick1, projDeck1.w * 1.18, projDeck2.sx, projDeck2.sy + deckThick2, projDeck2.w * 1.18, '#343842');
+      // Tablero lateral sólido (cara vertical completa), pianitos y asfalto
+      const deckThick1 = Math.max(3, projDeck1.w * 0.28);
+      const deckThick2 = Math.max(3, projDeck2.w * 0.28);
+      poly([
+        [projDeck1.sx - projDeck1.w * 1.18, projDeck1.sy],
+        [projDeck2.sx - projDeck2.w * 1.18, projDeck2.sy],
+        [projDeck2.sx + projDeck2.w * 1.18, projDeck2.sy],
+        [projDeck1.sx + projDeck1.w * 1.18, projDeck1.sy]
+      ], '#343842');
+      poly([
+        [projDeck1.sx - projDeck1.w * 1.18, projDeck1.sy],
+        [projDeck2.sx - projDeck2.w * 1.18, projDeck2.sy],
+        [projDeck2.sx - projDeck2.w * 1.18, projDeck2.sy + deckThick2],
+        [projDeck1.sx - projDeck1.w * 1.18, projDeck1.sy + deckThick1]
+      ], '#464c58');
+      poly([
+        [projDeck1.sx + projDeck1.w * 1.18, projDeck1.sy],
+        [projDeck2.sx + projDeck2.w * 1.18, projDeck2.sy],
+        [projDeck2.sx + projDeck2.w * 1.18, projDeck2.sy + deckThick2],
+        [projDeck1.sx + projDeck1.w * 1.18, projDeck1.sy + deckThick1]
+      ], '#2b2f38');
+      poly([
+        [projDeck1.sx - projDeck1.w * 1.18, projDeck1.sy + deckThick1 * 0.45],
+        [projDeck2.sx - projDeck2.w * 1.18, projDeck2.sy + deckThick2 * 0.45],
+        [projDeck2.sx + projDeck2.w * 1.18, projDeck2.sy + deckThick2],
+        [projDeck1.sx + projDeck1.w * 1.18, projDeck1.sy + deckThick1]
+      ], '#343842');
       quad(projDeck1.sx, projDeck1.sy, projDeck1.w * 1.15, projDeck2.sx, projDeck2.sy, projDeck2.w * 1.15, isAlt ? curbColors[0] : curbColors[1]);
       quad(projDeck1.sx, projDeck1.sy, projDeck1.w, projDeck2.sx, projDeck2.sy, projDeck2.w, roadColors[isAlt ? 0 : 1]);
 
@@ -565,12 +807,12 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
         quad(projDeck1.sx, projDeck1.sy, projDeck1.w * 0.03, projDeck2.sx, projDeck2.sy, projDeck2.w * 0.03, 'rgba(235,235,235,0.75)');
       }
 
-      // Barandas laterales (se omiten si fueron rotas en ese tramo)
-      if (h1 > 200) {
+      // Barandas laterales (se omiten si fueron rotas en el tramo abierto del puente)
+      if (h1 > 100) {
         const railH1 = projDeck1.w * 0.34;
         const railH2 = projDeck2.w * 0.34;
         const railColor = isAlt ? '#e8a200' : '#f4f4f6';
-        const segDamage = brokenRails[idx1] || {};
+        const segDamage = isOpenSpan ? (brokenRails[idx1] || {}) : {};
 
         if (!segDamage.left) {
           quad(projDeck1.sx - projDeck1.w * 1.16, projDeck1.sy - railH1, projDeck1.w * 0.035, projDeck2.sx - projDeck2.w * 1.16, projDeck2.sy - railH2, projDeck2.w * 0.035, railColor);
@@ -578,6 +820,18 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
         if (!segDamage.right) {
           quad(projDeck1.sx + projDeck1.w * 1.16, projDeck1.sy - railH1, projDeck1.w * 0.035, projDeck2.sx + projDeck2.w * 1.16, projDeck2.sy - railH2, projDeck2.w * 0.035, railColor);
         }
+      }
+
+      // Torres / pórticos del puente (entrada, centro y salida)
+      if (isOpenSpan && (absDist === 155 || absDist === 0)) {
+        const isMain = absDist === 0;
+        const tH = projDeck1.w * (isMain ? 2.8 : 1.7);
+        const colW = Math.max(2.5, projDeck1.w * (isMain ? 0.16 : 0.12));
+        x.fillStyle = isMain ? '#d44028' : '#e8a200';
+        x.fillRect(projDeck1.sx - projDeck1.w * 1.24 - colW / 2, projDeck1.sy - tH, colW, tH);
+        x.fillRect(projDeck1.sx + projDeck1.w * 1.24 - colW / 2, projDeck1.sy - tH, colW, tH);
+        x.fillStyle = '#f2f4f8';
+        x.fillRect(projDeck1.sx - projDeck1.w * 1.26, projDeck1.sy - tH * 0.88, projDeck1.w * 2.52, Math.max(2, colW * 0.85));
       }
       x.restore();
     }
@@ -677,7 +931,8 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
     });
   }
 
-  const carScaleFactor = 0.62;
+  const anchoPistaEnPantalla = (focalLength * roadHalfWidth) / followDist;
+  const escalaAutoVistaLibre = Math.min(0.45, (anchoPistaEnPantalla * 0.48) / 70.4);
   for (const rival of state.cars) {
     if (rival.out || travelDir * (rival.t - totalProgress) <= 0) continue;
     let relSeg = (((rival.t - totalProgress) / segL) % totalSegments + totalSegments) % totalSegments;
@@ -690,14 +945,15 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
     renderables.push({
       z: proj.zc,
       draw: () => {
-        const scale = (followDist / proj.zc) * carScaleFactor;
-        G.CARD = 0.52;
+        const scale = (followDist / proj.zc) * escalaAutoVistaLibre;
+        G.CARD = 0.38;
         x.save();
         x.translate(proj.sx, proj.sy);
         x.scale(scale, scale);
         car3d(0, 0, wrapA(worldPt[2] - camHeading), false, rival.col);
         x.restore();
         G.CARD = 0.32;
+        dibujarBarraVidaRival(proj.sx, proj.sy - 32 * scale, 36 * scale, rival.hp ?? VIDA_MAXIMA_RIVAL);
       }
     });
   }
@@ -713,8 +969,8 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
         renderables.push({
           z: proj.zc,
           draw: () => {
-            const scale = (followDist / proj.zc) * carScaleFactor;
-            G.CARD = 0.52;
+            const scale = (followDist / proj.zc) * escalaAutoVistaLibre;
+            G.CARD = 0.38;
             x.globalAlpha = state.scA;
             x.save();
             x.translate(proj.sx, proj.sy);
@@ -735,8 +991,8 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
       z: playerProj.zc,
       draw: () => {
         if (!(state.hit <= 0 || state.spinT > 0 || ((state.hit * 12 | 0) % 2))) return;
-        const scale = (followDist / playerProj.zc) * carScaleFactor;
-        G.CARD = 0.52;
+        const scale = (followDist / playerProj.zc) * escalaAutoVistaLibre;
+        G.CARD = 0.38;
         x.save();
         x.translate(playerProj.sx, playerProj.sy);
         x.scale(scale, scale);
@@ -752,8 +1008,17 @@ function freeView(groundColors, roadColors, curbColors, timeOfDay, trackData, ti
 
 function sideView(GG, RD, RB, T, TH, ti) {
   const s = G.s, N = G.N, L = G.L;
-  const F = 218, HC = 1954, CL = 5457, yAt = d => HZ + F * HC / d, posS = s.pos / segL, iC = Math.floor(posS), tp = (s.lap - 1) * L + s.pos;
-  const dN = CL - roadW * 1.15, dF = CL + roadW * 1.15, yN = yAt(dN), yF = yAt(dF), sxAt = (idx, k) => W / 2 + (idx - posS) * segL * k;
+  const F = 218, HC = 1954, CL = 5457, yAt = d => HZ + F * HC / d, posS = s.pos / segL, iC = Math.floor(posS), fr = posS - iC, tp = (s.lap - 1) * L + s.pos;
+  const dN = CL - roadW * 1.15, dF = CL + roadW * 1.15;
+  const playerElev = s.fallT > 0 ? s.fallZ : (HY[iC % N] || 0) * (1 - fr) + (HY[(iC + 1) % N] || 0) * fr;
+  const elevShift = playerElev * 0.0025;
+  const yN = yAt(dN) - elevShift, yF = yAt(dF) - elevShift, sxAt = (idx, k) => W / 2 + (idx - posS) * segL * k;
+  const ySuelo = yAt(dN) + playerElev * 0.004;
+  const yOffAt = sf => {
+    const i0 = ((Math.floor(sf) % N) + N) % N, i1 = (i0 + 1) % N, u = sf - Math.floor(sf);
+    const h = (HY[i0] || 0) * (1 - u) + (HY[i1] || 0) * u;
+    return -(h - playerElev) * 0.0065;
+  };
   const dec = side => {
     for (let i = iC - 30; i <= iC + 30; i++) {
       const dl = DEC[((i % N) + N) % N];
@@ -764,59 +1029,139 @@ function sideView(GG, RD, RB, T, TH, ti) {
         if (dist < 900) continue;
         const k = F / dist, sx = sxAt(i, k);
         if (sx < -80 || sx > W + 80) continue;
-        drawDec(d, sx, yAt(dist), k * roadW * 0.15, TH.sc, ti);
+        drawDec(d, sx, yAt(dist) - elevShift + yOffAt(i), k * roadW * 0.15, TH.sc, ti);
       }
     }
   };
   dec(-1);
-  x.fillStyle = RD[0];
-  x.fillRect(0, yF, W, yN - yF);
-  const edge = (dA, dB) => {
-    const yA = yAt(dA), yB = yAt(dB), k = F / ((dA + dB) / 2);
-    for (let i = iC - 34; i <= iC + 34; i++) {
-      const sx = sxAt(i, k);
-      if (sx < -40 || sx > W + 40) continue;
-      x.fillStyle = (i % 2) ? RB[0] : RB[1];
-      x.fillRect(sx, Math.min(yA, yB), segL * k + 1, Math.abs(yA - yB) + 1);
+
+  const kC = F / CL;
+  const yN_in = yAt(CL - roadW) - elevShift, yF_in = yAt(CL + roadW) - elevShift;
+  if (TH.costa) {
+    x.fillStyle = shd('#1574b8', [1, 0.72, 0.28][ti]);
+    x.fillRect(0, HZ, W, Math.max(0, yF - HZ));
+    x.fillStyle = '#e2c888';
+    x.fillRect(0, Math.max(HZ, yF - 8), W, 8);
+  }
+  const esPuente = G.XO && TH.bridge;
+
+  // Dibuja columnas y estructura del puente/rampa debajo de la calzada
+  for (let i = iC - 36; i <= iC + 55; i++) {
+    const sx1 = sxAt(i, kC), sx2 = sxAt(i + 1, kC);
+    if (sx2 < -40 || sx1 > W + 40) continue;
+    const idx = ((i % N) + N) % N;
+    const o1 = yOffAt(i), o2 = yOffAt(i + 1);
+    const h = HY[idx] || 0;
+
+    let absDist = 9999;
+    if (esPuente) {
+      const dHi = ((idx - G.XO.hi) % N + N) % N;
+      absDist = Math.abs(dHi > N / 2 ? dHi - N : dHi);
     }
-  };
-  edge(CL - roadW * 1.15, CL - roadW);
-  edge(CL + roadW, CL + roadW * 1.15);
-  const yy = yAt(CL), k = F / CL;
-  x.fillStyle = 'rgba(235,235,235,.7)';
-  for (let i = iC - 34; i <= iC + 34; i += 2) {
-    const sx = sxAt(i, k);
-    if (sx < -40 || sx > W + 40) continue;
-    x.fillRect(sx, yy - 1, segL * k * 0.6, 2);
+
+    if (esPuente && h > 150 && absDist <= 170) {
+      // Tramo abierto del puente: viga cajón + columnas altas hasta el suelo
+      const altoViga = 11;
+      const topeSuelo = Math.min(H, ySuelo + 22);
+      if (idx % 6 === 0 && topeSuelo > yN + o1) {
+        const anchoCol = Math.max(5, segL * kC * 0.65);
+        x.fillStyle = '#5a5e68';
+        x.fillRect(sx1, yN + o1 + altoViga * 0.5, anchoCol, topeSuelo - (yN + o1 + altoViga * 0.5));
+        x.fillStyle = '#7b8290';
+        x.fillRect(sx1, yN + o1 + altoViga * 0.5, 2, topeSuelo - (yN + o1 + altoViga * 0.5));
+      }
+      poly([[sx1, yN + o1], [sx2, yN + o2], [sx2, yN + o2 + altoViga], [sx1, yN + o1 + altoViga]], '#383c46');
+      poly([[sx1, yN + o1], [sx2, yN + o2], [sx2, yN + o2 + 3], [sx1, yN + o1 + 3]], '#b8beca');
+    } else if (h > 100) {
+      // Terraplén sólido de subida/bajada
+      const topeSuelo = Math.min(H, ySuelo + 22);
+      poly([[sx1, yN + o1], [sx2, yN + o2], [sx2, topeSuelo], [sx1, topeSuelo]], (i % 2) ? '#555b66' : '#464b56');
+      if (idx % 4 === 0 && topeSuelo > yN + o1) {
+        x.fillStyle = '#757c8a';
+        x.fillRect(sx1, yN + o1, 2, topeSuelo - (yN + o1));
+      }
+    }
+  }
+
+  for (let i = iC - 34; i <= iC + 48; i++) {
+    const sx1 = sxAt(i, kC), sx2 = sxAt(i + 1, kC);
+    if (sx2 < -40 || sx1 > W + 40) continue;
+    const idx = ((i % N) + N) % N;
+    const o1 = yOffAt(i), o2 = yOffAt(i + 1);
+    const h = HY[idx] || 0;
+
+    poly([[sx1, yF + o1], [sx2, yF + o2], [sx2, yN + o2], [sx1, yN + o1]], RD[0]);
+    poly([[sx1, yF + o1], [sx2, yF + o2], [sx2, yF_in + o2], [sx1, yF_in + o1]], (i % 2) ? RB[0] : RB[1]);
+    poly([[sx1, yN_in + o1], [sx2, yN_in + o2], [sx2, yN + o2], [sx1, yN + o1]], (i % 2) ? RB[0] : RB[1]);
+    if (i % 2 === 0) {
+      const yy = yAt(CL) - elevShift;
+      poly([[sx1, yy - 1 + o1], [sx1 + segL * kC * 0.6, yy - 1 + (o1 + o2) * 0.5], [sx1 + segL * kC * 0.6, yy + 1 + (o1 + o2) * 0.5], [sx1, yy + 1 + o1]], 'rgba(235,235,235,.7)');
+    }
+
+    if (esPuente && h > 150) {
+      const dHi = ((idx - G.XO.hi) % N + N) % N;
+      const absDist = Math.abs(dHi > N / 2 ? dHi - N : dHi);
+      const colBaranda = (i % 2) ? '#e8a200' : '#f4f4f6';
+      poly([[sx1, yF + o1 - 8], [sx2, yF + o2 - 8], [sx2, yF + o2 - 5], [sx1, yF + o1 - 5]], colBaranda);
+      if (absDist === 155 || absDist === 0) {
+        const esTorreMain = absDist === 0;
+        const altoTorre = esTorreMain ? 76 : 44;
+        x.fillStyle = esTorreMain ? '#d44028' : '#e8a200';
+        x.fillRect(sx1 - 3, yF + o1 - altoTorre, 6, altoTorre);
+        x.fillRect(sx1 - 3, yN + o1 - altoTorre, 6, altoTorre);
+        x.fillStyle = '#f2f4f8';
+        x.fillRect(sx1 - 4, yF + o1 - altoTorre * 0.9, 8, (yN - yF) + 6);
+      }
+    }
+  }
+
+  // Sombra del puente aéreo sobre la pista inferior
+  let puenteAereo = null;
+  if (esPuente) {
+    const relLo = (((G.XO.lo - iC) % N) + N) % N;
+    const dLo = relLo > N / 2 ? relLo - N : relLo;
+    if (Math.abs(dLo) < 42) {
+      const sxPuente = sxAt(iC + dLo, kC);
+      const anchoPuente = 46;
+      const yPuenteSuperior = Math.max(24, yF - 74);
+      puenteAereo = { sxPuente, anchoPuente, yPuenteSuperior };
+      x.fillStyle = 'rgba(0,0,0,0.34)';
+      x.fillRect(sxPuente - anchoPuente / 2, yF, anchoPuente, yN - yF);
+      x.fillStyle = '#5a5e68';
+      x.fillRect(sxPuente - anchoPuente / 2, yPuenteSuperior + 10, 7, yF - yPuenteSuperior - 10);
+      x.fillRect(sxPuente + anchoPuente / 2 - 7, yPuenteSuperior + 10, 7, yF - yPuenteSuperior - 10);
+    }
   }
   const rel = (((0 - iC) % N) + N) % N, r2 = rel > N / 2 ? rel - N : rel;
   if (Math.abs(r2) < 30) {
-    const k2 = F / CL, sx = sxAt(iC + r2, k2), hh = (yN - yF) / 6;
+    const sx = sxAt(iC + r2, kC), o0 = yOffAt(iC + r2), hh = (yN - yF) / 6;
     x.fillStyle = '#fff';
-    x.fillRect(sx, yF, segL * k2 * 0.9, yN - yF);
+    x.fillRect(sx, yF + o0, segL * kC * 0.9, yN - yF);
     x.fillStyle = '#111';
-    for (let j = 0; j < 6; j++) x.fillRect(sx + (j % 2) * segL * k2 * 0.45, yF + j * hh, segL * k2 * 0.45, hh);
+    for (let j = 0; j < 6; j++) x.fillRect(sx + (j % 2) * segL * kC * 0.45, yF + o0 + j * hh, segL * kC * 0.45, hh);
   }
   if (s.wet > 0.05) {
     x.fillStyle = rgbaH(T.sky[1], 0.12 * s.wet);
     x.fillRect(0, yF, W, yN - yF);
   }
   const ents = [], dCar = Math.max(1400, CL - s.px * roadW);
-  ents.push({ d: dCar, draw: () => { const sc = Math.min(1.15, 0.62 * CL / dCar); x.save(); x.translate(W / 2, yAt(dCar)); x.scale(sc, sc); car3d(0, 0, Math.PI / 2 + s.hd + s.rot * 2.2 + s.spA, s.drs); x.restore(); } });
+  ents.push({ d: dCar, draw: () => { const sc = Math.min(1.15, 0.62 * CL / dCar); x.save(); x.translate(W / 2, yAt(dCar) - elevShift); x.scale(sc, sc); car3d(0, 0, Math.PI / 2 + s.hd + s.rot * 2.2 + s.spA, s.drs); x.restore(); } });
   for (const o of s.cars) {
     if (o.out) continue;
     const df = ((o.t - tp + L / 2) % L + L) % L - L / 2, dist = Math.max(1400, CL - o.x * roadW), sx = W / 2 + df * F / dist;
     if (sx < -90 || sx > W + 90) continue;
-    ents.push({ d: dist, draw: () => { const sc = 0.56 * CL / dist; x.save(); x.translate(sx, yAt(dist)); x.scale(sc, sc); car3d(0, 0, Math.PI / 2, false, o.col); x.restore(); } });
+    const oSeg = posS + df / segL;
+    ents.push({ d: dist, draw: () => { const sc = 0.56 * CL / dist; x.save(); x.translate(sx, yAt(dist) - elevShift + yOffAt(oSeg)); x.scale(sc, sc); car3d(0, 0, Math.PI / 2, false, o.col); x.restore(); } });
   }
   for (const it of s.items) {
     if (it.got) continue;
     const df = ((it.z - s.pos + L / 2) % L + L) % L - L / 2, dist = CL - it.x * roadW, sx = W / 2 + df * F / dist;
     if (sx < -20 || sx > W + 20) continue;
+    const itSeg = posS + df / segL;
     ents.push({
       d: dist,
       draw: () => {
-        const sy = yAt(dist);
+        const sy = yAt(dist) - elevShift + yOffAt(itSeg);
         groundShadow(sx, sy, 6, 2);
         x.fillStyle = ['#ffd400', '#3ddc5a', '#2fd0ff'][it.t];
         x.beginPath();
@@ -826,6 +1171,18 @@ function sideView(GG, RD, RB, T, TH, ti) {
     });
   }
   ents.sort((p, q) => q.d - p.d).forEach(e => e.draw());
+  if (puenteAereo) {
+    const { sxPuente, anchoPuente, yPuenteSuperior } = puenteAereo;
+    x.fillStyle = '#383c46';
+    x.fillRect(sxPuente - anchoPuente / 2 - 4, yPuenteSuperior, anchoPuente + 8, 12);
+    x.fillStyle = '#e8a200';
+    x.fillRect(sxPuente - anchoPuente / 2 - 4, yPuenteSuperior - 4, anchoPuente + 8, 4);
+    x.fillStyle = '#d44028';
+    x.fillRect(sxPuente - 3, yPuenteSuperior - 42, 6, 42);
+    x.fillStyle = '#5a5e68';
+    x.fillRect(sxPuente - anchoPuente / 2, yPuenteSuperior + 12, 7, yN - yPuenteSuperior);
+    x.fillRect(sxPuente + anchoPuente / 2 - 7, yPuenteSuperior + 12, 7, yN - yPuenteSuperior);
+  }
   dec(1);
 }
 
@@ -849,6 +1206,43 @@ function topView(GG, RD, RB, T, TH, ti) {
 
   x.fillStyle = GG[0];
   x.fillRect(0, 0, W, H);
+
+  if (G.XO && TH.bridge) {
+    // Camino inferior que pasa por debajo del puente (siempre visible en vista superior)
+    const lo0 = G.XO.lo - 110, lo1 = G.XO.lo + 110;
+    x.save();
+    x.translate(cxS, cyS);
+    x.rotate(R);
+    x.scale(S, S);
+    x.translate(-carx, -cary);
+    x.lineJoin = 'round';
+    const loPath = () => {
+      x.beginPath();
+      for (let i = lo0; i <= lo1; i++) {
+        const q = P(i);
+        i === lo0 ? x.moveTo(q[0], q[1]) : x.lineTo(q[0], q[1]);
+      }
+    };
+    loPath();
+    x.lineWidth = 2.4 * rw;
+    x.strokeStyle = RB[0];
+    x.stroke();
+    x.setLineDash([0.5, 0.5]);
+    x.strokeStyle = RB[1];
+    x.stroke();
+    x.setLineDash([]);
+    loPath();
+    x.lineWidth = 2 * rw;
+    x.strokeStyle = RD[0];
+    x.stroke();
+    loPath();
+    x.lineWidth = 0.07;
+    x.setLineDash([0.9, 1.5]);
+    x.strokeStyle = 'rgba(235,235,235,.75)';
+    x.stroke();
+    x.setLineDash([]);
+    x.restore();
+  }
 
   if (G.XO && TH.bridge) {
     const bridgeSegs = [];
@@ -920,7 +1314,7 @@ function topView(GG, RD, RB, T, TH, ti) {
       const hRatio = (HY[idx] || 0) / TH.bridge;
       if (hRatio > 0.05) {
         const q = P(idx), sp = toS(q[0], q[1]);
-        const lift = 1 + 0.16 * hRatio;
+        const lift = 1 + 0.24 * hRatio;
         pts.push({
           x: cxS + (sp[0] - cxS) * lift - 6 * hRatio,
           y: cyS + (sp[1] - cyS) * lift - 10 * hRatio,
@@ -1284,7 +1678,15 @@ function drawMenu() {
   x.font = '12px "Courier New"';
   if (G.pitMode) {
     x.fillStyle = '#ffd400';
-    x.fillText('Los rivales siguen corriendo mientras paras', W / 2, 274);
+    x.fillText('Los rivales siguen corriendo mientras paras', W / 2, 266);
+    x.fillStyle = 'rgba(255,59,48,.2)';
+    x.fillRect(W / 2 - 125, 274, 250, 20);
+    x.strokeStyle = '#ff3b30';
+    x.lineWidth = 1.5;
+    x.strokeRect(W / 2 - 125, 274, 250, 20);
+    x.fillStyle = '#ff9a8a';
+    x.font = 'bold 11px "Courier New"';
+    x.fillText('[R] RETIRAR AUTO (ABANDONAR)', W / 2, 288);
     x.textAlign = 'left';
     return;
   }
@@ -1469,70 +1871,35 @@ export function draw() {
   const ang = dxm / 1920 * 2 * Math.PI, cfg = [[8, 0.32, 0], [26, 0.34, 0], [20, 0.72, 0]][ti];
   G.SH = { dx: -Math.sin(ang) * cfg[0] * 2.2, dy: Math.cos(ang) * cfg[0] * 0.8, a: cfg[1] * (1 - 0.8 * s.wet), r: 1 + cfg[0] / 40, pa: cfg[2] * (1 - 0.8 * s.wet), pc: ti === 1 ? '255,190,120' : '170,190,255' };
 
-  const g = x.createLinearGradient(0, 0, 0, HZ);
-  g.addColorStop(0, T.sky[0]);
-  g.addColorStop(1, T.sky[1]);
-  x.fillStyle = g;
-  x.fillRect(0, 0, W, HZ + 1);
+  const cd = camMode === 1 ? -s.camR : s.camR, LG = [];
+  const camHv = camMode === 4 ? 2400 : camH, zB = camMode === 4 ? 1500 : 800, hI = Math.floor(s.pos / segL);
+  const off0 = s.pos % segL;
+  const groundY = (HY[hI % N] || 0) + ((HY[(hI + 1) % N] || 0) - (HY[hI % N] || 0)) * (off0 / segL);
+  const hAhead = HY[(hI + cd * 6 + N) % N] ?? groundY;
+  const hBehind = HY[(hI - cd * 4 + N) % N] ?? groundY;
+  const rawSlope = (hAhead - hBehind) / (10 * segL);
+  G.pitch = (G.pitch || 0) + (Math.max(-0.35, Math.min(0.35, rawSlope)) - (G.pitch || 0)) * 0.15;
+  const pitchPx = chase ? G.pitch * (G.pitch > 0 ? 10 : 52) : 0;
+  const hy = HZ + pitchPx;
+
+  const posicionSolY = T.body.y + pitchPx * 0.6;
+  dibujarCieloDireccional(T, ti, hy, posicionSolY, dxm);
   if (T.stars) drawStars();
   x.fillStyle = T.body.c;
   x.beginPath();
-  x.arc((((700 + bg) % 1920) + 1920) % 1920 - 200, T.body.y, T.body.r, 0, 7);
+  x.arc(W / 2 + dxm, posicionSolY, T.body.r, 0, 7);
   x.fill();
-  x.fillStyle = MT;
-  const hs = [30, 55, 40, 70, 35, 60, 45, 50, 65, 38, 52, 44];
-  for (let i = 0; i < 12; i++) {
-    const bx = (((i * 160 + bg) % 1920) + 1920) % 1920 - 160, h = hs[i];
-    if (TH.sc === 5 && i === 0) {
-      x.fillStyle = sh('#1d7fc4', [1, 0.7, 0.25][ti]);
-      x.fillRect(0, HZ - 12, W, 12);
-      x.fillStyle = MT;
-    }
-    x.beginPath();
-    x.moveTo(bx - 90, HZ);
-    const sc = TH.sc;
-    if (sc === 1) { x.lineTo(bx - 55, HZ - h * 0.8); x.lineTo(bx + 55, HZ - h * 0.8); }
-    else if (sc === 2) x.quadraticCurveTo(bx, HZ - h * 1.1, bx + 90, HZ);
-    else if (sc === 3) { x.lineTo(bx - 90, HZ - h * 0.9); x.lineTo(bx - 30, HZ - h * 0.9); x.lineTo(bx - 30, HZ - h * 0.5); x.lineTo(bx + 40, HZ - h * 0.5); x.lineTo(bx + 40, HZ - h * 1.2); x.lineTo(bx + 90, HZ - h * 1.2); }
-    else if (sc === 5) x.quadraticCurveTo(bx, HZ - h * 0.6, bx + 90, HZ);
-    else if (sc === 6) { [[-60, 0.9], [-45, 0.4], [-25, 1], [-5, 0.4], [15, 0.85], [35, 0.4], [60, 0.95]].forEach(([dx, f]) => x.lineTo(bx + dx, HZ - h * f)); }
-    else x.lineTo(bx, HZ - h * (sc === 4 ? 1.6 : sc === 7 ? 1.7 : 1));
-    x.lineTo(bx + 90, HZ);
-    x.fill();
-    if (sc === 4) {
-      x.fillStyle = ti === 2 ? '#9aa8c8' : '#fff';
-      x.beginPath();
-      x.moveTo(bx - 22, HZ - h * 1.6 + h * 0.55);
-      x.lineTo(bx, HZ - h * 1.6);
-      x.lineTo(bx + 22, HZ - h * 1.6 + h * 0.55);
-      x.fill();
-      x.fillStyle = MT;
-    }
-    if (sc === 7) {
-      x.fillStyle = '#ff6a00';
-      x.fillRect(bx - 6, HZ - h * 1.7, 12, 4);
-      x.fillStyle = MT;
-    }
-  }
+  dibujarPaisajeVariado(bg, hy, MT, ti, TH);
   x.fillStyle = GG[0];
-  x.fillRect(0, HZ, W, H - HZ);
+  x.fillRect(0, hy, W, H - hy);
 
-  const cd = camMode === 1 ? -s.camR : s.camR, LG = [];
   if (camMode === 2) sideView(GG, RD, RB, T, TH, ti);
   else if (camMode === 3) topView(GG, RD, RB, T, TH, ti);
   else if (camMode === 5) freeView(GG, RD, RB, T, TH, ti);
   else {
-    const bi = Math.floor(s.pos / segL), off0 = s.pos % segL, off = cd > 0 ? off0 : segL - off0;
-    const camHv = camMode === 4 ? 2400 : camH, zB = camMode === 4 ? 1500 : 800, hI = Math.floor(s.pos / segL);
-    const groundY = HY[hI % N] + (HY[(hI + 1) % N] - HY[hI % N]) * (off0 / segL);
+    const bi = Math.floor(s.pos / segL), off = cd > 0 ? off0 : segL - off0;
     const carElev = s.fallT > 0 ? s.fallZ : groundY;
     const camY = camHv + carElev;
-
-    const hAhead = HY[(hI + cd * 6 + N) % N] || groundY;
-    const hBehind = HY[(hI - cd * 4 + N) % N] || groundY;
-    const rawSlope = (hAhead - hBehind) / (10 * segL);
-    G.pitch = (G.pitch || 0) + (Math.max(-0.35, Math.min(0.35, rawSlope)) - (G.pitch || 0)) * 0.15;
-    const pitchPx = G.pitch * 95;
 
     let xa = 0, dx = cd > 0 ? -segs[bi % N] * (off / segL) : segs[bi % N] * (off / segL);
     const P = [];
@@ -1540,12 +1907,10 @@ export function draw() {
     for (let n = 0; n < drawN; n++) {
       const sg = cd > 0 ? (bi + n) % N : (((bi - n) % N) + N) % N, z1 = n * segL - off + zB, z2 = z1 + segL;
       const s1 = camD / z1, s2 = camD / z2, cx = cd * s.px * roadW, e1 = cd > 0 ? HY[sg] : HY[(sg + 1) % N], e2 = cd > 0 ? HY[(sg + 1) % N] : HY[sg];
-      const pOff1 = pitchPx * Math.max(0, 1 - s1 * 1.4);
-      const pOff2 = pitchPx * Math.max(0, 1 - s2 * 1.4);
       P.push({
         i: cd > 0 ? bi + n : sg,
-        x1: W / 2 + s1 * (xa - cx) * W / 2, y1: HZ + pOff1 + s1 * (camY - e1) * (H - HZ) / 1.1, w1: s1 * roadW * W / 2, e1, s1,
-        x2: W / 2 + s2 * (xa + dx - cx) * W / 2, y2: HZ + pOff2 + s2 * (camY - e2) * (H - HZ) / 1.1, w2: s2 * roadW * W / 2, e2, s2
+        x1: W / 2 + s1 * (xa - cx) * W / 2, y1: hy + s1 * (camY - e1) * (H - HZ) / 1.1, w1: s1 * roadW * W / 2, e1, s1,
+        x2: W / 2 + s2 * (xa + dx - cx) * W / 2, y2: hy + s2 * (camY - e2) * (H - HZ) / 1.1, w2: s2 * roadW * W / 2, e2, s2
       });
       xa += dx;
       dx += cd * segs[sg];
@@ -1570,95 +1935,260 @@ export function draw() {
 
     for (let n = drawN - 1; n >= 0; n--) {
       const p = P[n], alt = (Math.floor(p.i / 3) % 2);
-      if (p.y1 <= p.y2) continue;
-
+      const segIdx = ((p.i % N) + N) % N;
+      let absDist = 9999;
       let onBridge = false;
-      if (G.XO && TH.bridge && p.e1 > 60) {
+      let onRamp = false;
+      if (G.XO && TH.bridge) {
         const dHi = ((p.i - G.XO.hi) % N + N) % N;
         const distHi = dHi > N / 2 ? dHi - N : dHi;
-        if (Math.abs(distHi) <= 220) onBridge = true;
+        absDist = Math.abs(distHi);
+        if (absDist <= 170 && p.e1 > 200) onBridge = true;
+        else if (p.e1 > 40 || p.e2 > 40) onRamp = true;
       }
 
-      const isBridgeDeck = onBridge;
       const kk = (H - HZ) / 1.1;
-      const pOff1 = pitchPx * Math.max(0, 1 - p.s1 * 1.4);
-      const pOff2 = pitchPx * Math.max(0, 1 - p.s2 * 1.4);
+      const yGround1 = hy + p.s1 * camY * kk;
+      const yGround2 = hy + p.s2 * camY * kk;
 
-      if (!isBridgeDeck) {
+      const roadVisible = p.y1 > p.y2;
+      const isBridgeSideView = (onBridge || (onRamp && p.e2 >= p.e1 - 15)) && p.e1 > 200;
+      if (!roadVisible && !isBridgeSideView) {
+        if ((onBridge || onRamp) && yGround1 > yGround2) {
+          x.fillStyle = sh(GG[alt ? 1 : 2], 0.8);
+          x.fillRect(0, yGround2, W, yGround1 - yGround2 + 1);
+        }
+        continue;
+      }
+
+      if (!onBridge && !onRamp) {
         x.fillStyle = GG[alt ? 1 : 2];
         x.fillRect(0, p.y2, W, p.y1 - p.y2 + 1);
+        if (TH.costa && !inTunnel(segIdx)) {
+          const inicioArena1 = p.x1 + cd * p.w1 * 1.25;
+          const inicioArena2 = p.x2 + cd * p.w2 * 1.25;
+          const inicioMar1 = p.x1 + cd * p.w1 * 1.85;
+          const inicioMar2 = p.x2 + cd * p.w2 * 1.85;
+          const bordePantalla = cd > 0 ? W : 0;
+          poly([[inicioArena1, p.y1], [inicioArena2, p.y2], [inicioMar2, p.y2], [inicioMar1, p.y1]], alt ? '#e2c888' : '#d6ba78');
+          poly([[inicioMar1, p.y1], [inicioMar2, p.y2], [bordePantalla, p.y2], [bordePantalla, p.y1]], shd(alt ? '#1472b5' : '#1b86cf', [1, 0.72, 0.3][ti]));
+          poly([
+            [inicioMar1, p.y1],
+            [inicioMar2, p.y2],
+            [inicioMar2 + cd * p.w2 * 0.16, p.y2],
+            [inicioMar1 + cd * p.w1 * 0.16, p.y1]
+          ], 'rgba(235, 248, 255, 0.8)');
+        }
         if (p.e1 > 300) {
           x.fillStyle = 'rgba(6,10,22,' + Math.min(0.55, p.e1 / 9000) + ')';
           x.fillRect(0, p.y2, W, p.y1 - p.y2 + 1);
         }
       } else {
-        const yGround1 = HZ + pOff1 + p.s1 * camY * kk;
-        const yGround2 = HZ + pOff2 + p.s2 * camY * kk;
-        if (yGround1 > p.y2) {
-          x.fillStyle = sh(GG[alt ? 1 : 2], 0.72);
-          x.fillRect(0, Math.max(p.y2, yGround2), W, Math.max(0, yGround1 - Math.max(p.y2, yGround2) + 1));
-        }
-        quad(p.x1 + p.w1 * 0.45, yGround1, p.w1 * 1.25, p.x2 + p.w2 * 0.45, yGround2, p.w2 * 1.25, 'rgba(0,0,0,0.34)');
-        if (p.i % 16 === 0) {
-          for (const sd of [-0.95, 0.95]) {
-            const pw = Math.max(2, p.w1 * 0.14);
-            x.fillStyle = '#5a5e68';
-            x.fillRect(p.x1 + sd * p.w1 - pw / 2, p.y1, pw, Math.max(0, yGround1 - p.y1));
+        const topMin = Math.min(p.y1, p.y2);
+        if (yGround1 > topMin) {
+          const gy2 = Math.max(topMin, yGround2);
+          const gh = Math.max(0, yGround1 - gy2 + 1);
+          x.fillStyle = sh(GG[alt ? 1 : 2], onBridge ? 0.72 : 0.86);
+          x.fillRect(0, gy2, W, gh);
+          // Camino inferior visible debajo del puente cuando lo cruzamos por arriba
+          if (onBridge && absDist <= 10 && gh > 0) {
+            if (absDist >= 9) {
+              x.fillStyle = alt ? RB[0] : RB[1];
+              x.fillRect(0, gy2, W, gh);
+            } else {
+              x.fillStyle = RD[0];
+              x.fillRect(0, gy2, W, gh);
+              if (absDist <= 1) {
+                x.fillStyle = 'rgba(235,235,235,0.65)';
+                for (let lx = 0; lx < W; lx += 28) x.fillRect(lx, gy2, 14, gh);
+              }
+            }
           }
         }
-        const deckThick1 = p.s1 * 260 * kk, deckThick2 = p.s2 * 260 * kk;
-        quad(p.x1, p.y1 + deckThick1, p.w1 * 1.18, p.x2, p.y2 + deckThick2, p.w2 * 1.18, '#383c46');
+
+        if (onRamp) {
+          // Terraplén y muro de viaducto sólido en la subida/bajada hacia el puente
+          if (yGround1 > p.y1 || yGround2 > p.y2) {
+            const yg1 = Math.max(p.y1, yGround1);
+            const yg2 = Math.max(p.y2, yGround2);
+            poly([
+              [p.x1 - p.w1 * 1.15, p.y1],
+              [p.x2 - p.w2 * 1.15, p.y2],
+              [p.x2 - p.w2 * 1.62, yg2],
+              [p.x1 - p.w1 * 1.62, yg1]
+            ], alt ? '#767c8a' : '#616774');
+            poly([
+              [p.x1 + p.w1 * 1.15, p.y1],
+              [p.x2 + p.w2 * 1.15, p.y2],
+              [p.x2 + p.w2 * 1.62, yg2],
+              [p.x1 + p.w1 * 1.62, yg1]
+            ], alt ? '#505662' : '#404550');
+            if (yg1 > p.y1 || yg2 > p.y2) {
+              poly([
+                [p.x2 - p.w2 * 1.16, p.y2],
+                [p.x2 + p.w2 * 1.16, p.y2],
+                [p.x1 + p.w1 * 1.16, yg1],
+                [p.x1 - p.w1 * 1.16, yg1]
+              ], '#383d46');
+            }
+            if (p.i % 8 === 0) {
+              const ribW = Math.max(1.5, p.w1 * 0.08);
+              x.fillStyle = '#8e95a3';
+              x.fillRect(p.x1 - p.w1 * 1.24 - ribW / 2, p.y1, ribW, yg1 - p.y1);
+              x.fillStyle = '#606674';
+              x.fillRect(p.x1 + p.w1 * 1.24 - ribW / 2, p.y1, ribW, yg1 - p.y1);
+            }
+          }
+          const deckThick1 = p.s1 * 210 * kk, deckThick2 = p.s2 * 210 * kk;
+          poly([
+            [p.x1 - p.w1 * 1.18, p.y1],
+            [p.x2 - p.w2 * 1.18, p.y2],
+            [p.x2 + p.w2 * 1.18, p.y2 + deckThick2],
+            [p.x1 + p.w1 * 1.18, p.y1 + deckThick1]
+          ], '#484e5a');
+          poly([
+            [p.x1 - p.w1 * 1.18, p.y1 + deckThick1],
+            [p.x2 - p.w2 * 1.18, p.y2 + deckThick2],
+            [p.x2 + p.w2 * 1.18, p.y2 + deckThick2],
+            [p.x1 + p.w1 * 1.18, p.y1 + deckThick1]
+          ], '#3a3f4a');
+        } else {
+          // Puente elevado abierto: sombra, pilares con zapata y viga cajón
+          quad(p.x1 + p.w1 * 0.45, yGround1, p.w1 * 1.25, p.x2 + p.w2 * 0.45, yGround2, p.w2 * 1.25, 'rgba(0,0,0,0.34)');
+          if (p.i % 16 === 0 && yGround1 > p.y1) {
+            for (const sd of [-0.95, 0.95]) {
+              const pw = Math.max(2, p.w1 * 0.14);
+              x.fillStyle = '#5a5e68';
+              x.fillRect(p.x1 + sd * p.w1 - pw / 2, p.y1, pw, yGround1 - p.y1);
+              x.fillStyle = '#7b8290';
+              x.fillRect(p.x1 + sd * p.w1 - pw * 0.72, yGround1 - Math.max(2, pw * 0.4), pw * 1.44, Math.max(2, pw * 0.4));
+            }
+          }
+          const deckThick1 = p.s1 * 320 * kk, deckThick2 = p.s2 * 320 * kk;
+          poly([
+            [p.x1 - p.w1 * 1.19, p.y1],
+            [p.x2 - p.w2 * 1.19, p.y2],
+            [p.x2 + p.w2 * 1.19, p.y2],
+            [p.x1 + p.w1 * 1.19, p.y1]
+          ], '#383c46');
+          poly([
+            [p.x1 - p.w1 * 1.19, p.y1],
+            [p.x2 - p.w2 * 1.19, p.y2],
+            [p.x2 - p.w2 * 1.19, p.y2 + deckThick2],
+            [p.x1 - p.w1 * 1.19, p.y1 + deckThick1]
+          ], '#4b515e');
+          poly([
+            [p.x1 + p.w1 * 1.19, p.y1],
+            [p.x2 + p.w2 * 1.19, p.y2],
+            [p.x2 + p.w2 * 1.19, p.y2 + deckThick2],
+            [p.x1 + p.w1 * 1.19, p.y1 + deckThick1]
+          ], '#2b2f38');
+          poly([
+            [p.x1 - p.w1 * 1.19, p.y1 + deckThick1 * 0.35],
+            [p.x2 - p.w2 * 1.19, p.y2 + deckThick2 * 0.35],
+            [p.x2 + p.w2 * 1.19, p.y2 + deckThick2],
+            [p.x1 + p.w1 * 1.19, p.y1 + deckThick1]
+          ], '#383c46');
+          quad(p.x1, p.y1 + deckThick1 * 0.25, p.w1 * 1.2, p.x2, p.y2 + deckThick2 * 0.25, p.w2 * 1.2, '#b8beca');
+        }
       }
 
-      const zr = ((p.i - PIT_IN) % N + N) % N;
-      if (zr < 110 || (zr > PIT_LEN - 35 && zr < PIT_LEN)) {
-        quad(p.x1 - cd * p.w1 * 1.075, p.y1, p.w1 * 0.075, p.x2 - cd * p.w2 * 1.075, p.y2, p.w2 * 0.075, alt ? RB[0] : RB[1]);
-      } else {
-        quad(p.x1, p.y1, p.w1 * 1.15, p.x2, p.y2, p.w2 * 1.15, alt ? RB[0] : RB[1]);
-      }
-      quad(p.x1, p.y1, p.w1, p.x2, p.y2, p.w2, RD[alt ? 0 : 1]);
+      if (roadVisible) {
+        const zr = ((p.i - PIT_IN) % N + N) % N;
+        if (zr < 110 || (zr > PIT_LEN - 35 && zr < PIT_LEN)) {
+          quad(p.x1 - cd * p.w1 * 1.075, p.y1, p.w1 * 0.075, p.x2 - cd * p.w2 * 1.075, p.y2, p.w2 * 0.075, alt ? RB[0] : RB[1]);
+        } else {
+          quad(p.x1, p.y1, p.w1 * 1.15, p.x2, p.y2, p.w2 * 1.15, alt ? RB[0] : RB[1]);
+        }
+        quad(p.x1, p.y1, p.w1, p.x2, p.y2, p.w2, RD[alt ? 0 : 1]);
 
-      if (onBridge && p.e1 > 200) {
-        const railH1 = p.s1 * 520 * kk;
-        const railH2 = p.s2 * 520 * kk;
-        const segIdx = ((p.i % N) + N) % N;
-        const segDamage = (s.brokenRails && s.brokenRails[segIdx]) || {};
+        // Flechas/galones luminosos de subida en la rampa hacia el puente
+        if (onRamp && p.e2 > p.e1 + 6 && p.i % 10 === 0) {
+          quad(p.x1, p.y1, p.w1 * 0.24, p.x2, p.y2, p.w2 * 0.04, 'rgba(255,212,0,0.48)');
+        }
+      }
+
+      // Barandas de la rampa (sólidas) y del puente (rompibles)
+      if ((onBridge || (onRamp && p.e1 > 100)) && p.w1 > 0.8) {
+        const railH1 = p.s1 * (onBridge ? 520 : 380) * kk;
+        const railH2 = p.s2 * (onBridge ? 520 : 380) * kk;
+        const segDamage = onBridge && s.brokenRails ? (s.brokenRails[segIdx] || {}) : {};
+        const railCol = alt ? '#e8a200' : '#f4f4f6';
 
         if (!segDamage.left) {
-          quad(p.x1 - p.w1 * 1.18, p.y1, p.w1 * 0.035, p.x2 - p.w2 * 1.18, p.y2, p.w2 * 0.035, '#8c929e');
-          quad(p.x1 - p.w1 * 1.18, p.y1 - railH1, p.w1 * 0.045, p.x2 - p.w2 * 1.18, p.y2 - railH2, p.w2 * 0.045, alt ? '#e8a200' : '#f4f4f6');
+          quad(p.x1 - p.w1 * 1.17, p.y1, p.w1 * 0.035, p.x2 - p.w2 * 1.17, p.y2, p.w2 * 0.035, '#8c929e');
+          quad(p.x1 - p.w1 * 1.17, p.y1 - railH1, p.w1 * 0.045, p.x2 - p.w2 * 1.17, p.y2 - railH2, p.w2 * 0.045, railCol);
         }
         if (!segDamage.right) {
-          quad(p.x1 + p.w1 * 1.18, p.y1, p.w1 * 0.035, p.x2 + p.w2 * 1.18, p.y2, p.w2 * 0.035, '#8c929e');
-          quad(p.x1 + p.w1 * 1.18, p.y1 - railH1, p.w1 * 0.045, p.x2 + p.w2 * 1.18, p.y2 - railH2, p.w2 * 0.045, alt ? '#e8a200' : '#f4f4f6');
+          quad(p.x1 + p.w1 * 1.17, p.y1, p.w1 * 0.035, p.x2 + p.w2 * 1.17, p.y2, p.w2 * 0.035, '#8c929e');
+          quad(p.x1 + p.w1 * 1.17, p.y1 - railH1, p.w1 * 0.045, p.x2 + p.w2 * 1.17, p.y2 - railH2, p.w2 * 0.045, railCol);
+        }
+      }
+
+      // Pórticos y torre principal del puente (visibles desde abajo de la rampa)
+      if (onBridge && (absDist === 155 || absDist === 0)) {
+        const isMain = absDist === 0;
+        const tH = p.s1 * (isMain ? 5600 : 3200) * kk;
+        const colW = Math.max(2, p.w1 * (isMain ? 0.16 : 0.11));
+        const txL = p.x1 - p.w1 * 1.24;
+        const txR = p.x1 + p.w1 * 1.24;
+        const colTop = p.y1 - tH;
+        const beamY = p.y1 - tH * 0.88;
+        const beamH = Math.max(2, colW * 0.85);
+
+        x.fillStyle = isMain ? '#d44028' : '#e8a200';
+        x.fillRect(txL - colW / 2, colTop, colW, tH);
+        x.fillRect(txR - colW / 2, colTop, colW, tH);
+        x.fillStyle = '#f2f4f8';
+        x.fillRect(txL - colW / 2, beamY, txR - txL + colW, beamH);
+
+        if (isMain) {
+          x.strokeStyle = 'rgba(235,240,250,0.82)';
+          x.lineWidth = Math.max(1, p.w1 * 0.025);
+          x.beginPath();
+          for (const kCab of [0.35, 0.7]) {
+            x.moveTo(txL, colTop + beamH);
+            x.lineTo(txL + p.w1 * kCab * 0.5, p.y1 - p.s1 * 520 * kk);
+            x.moveTo(txR, colTop + beamH);
+            x.lineTo(txR - p.w1 * kCab * 0.5, p.y1 - p.s1 * 520 * kk);
+          }
+          x.stroke();
         }
       }
 
       if (G.XO && TH.bridge) {
         const dl = ((p.i - G.XO.lo) % N + N) % N, d2 = dl > N / 2 ? dl - N : dl;
-        if (Math.abs(d2) <= 45) {
+        if (Math.abs(d2) <= 12) {
           const B = TH.bridge;
-          const ya1 = HZ + pOff1 + p.s1 * (camY - (p.e1 + B)) * kk;
-          const ya2 = HZ + pOff2 + p.s2 * (camY - (p.e2 + B)) * kk;
-          const deckTop = Math.min(ya1, ya2), deckH = Math.max(2, Math.abs(ya2 - ya1) + 2);
-          const bridgeAlpha = Math.abs(d2) > 25 ? Math.max(0, 1 - (Math.abs(d2) - 25) / 20) : 1;
-          x.save();
-          x.globalAlpha = bridgeAlpha;
+          const ya1 = hy + p.s1 * (camY - (p.e1 + B)) * kk;
+          const ya2 = hy + p.s2 * (camY - (p.e2 + B)) * kk;
+          const deckTop = Math.min(ya1, ya2), deckH = Math.max(3, Math.abs(ya2 - ya1) + 3);
+          if (roadVisible && Math.abs(d2) <= 8) {
+            quad(p.x1, p.y1, p.w1 * 1.15, p.x2, p.y2, p.w2 * 1.15, 'rgba(0,0,0,0.34)');
+          }
           x.fillStyle = '#3c3c46';
           x.fillRect(0, deckTop, W, deckH);
           x.fillStyle = '#e8a200';
-          x.fillRect(0, deckTop - Math.max(1.5, p.s1 * 180 * kk), W, Math.max(1.5, p.s1 * 180 * kk));
+          x.fillRect(0, deckTop - Math.max(2, p.s1 * 220 * kk), W, Math.max(2, p.s1 * 220 * kk));
           x.fillStyle = '#b4b8c4';
-          x.fillRect(0, deckTop + deckH, W, Math.max(1, p.s1 * 90 * kk));
-          if (Math.abs(d2) <= 3 || Math.abs(Math.abs(d2) - 12) <= 1) {
+          x.fillRect(0, deckTop + deckH, W, Math.max(1.5, p.s1 * 110 * kk));
+          if (Math.abs(d2) === 10 || d2 === 0) {
             for (const sd of [-1.45, 1.45]) {
               x.fillStyle = '#6a6a74';
               x.fillRect(p.x1 + sd * p.w1 - p.w1 * 0.09, deckTop + deckH, p.w1 * 0.18, Math.max(0, p.y1 - (deckTop + deckH)));
             }
           }
-          x.restore();
+          if (d2 === 0) {
+            const pH = Math.max(6, p.s1 * 4800 * kk);
+            const pw = Math.max(2, p.w1 * 0.15);
+            x.fillStyle = '#d44028';
+            x.fillRect(p.x1 - p.w1 * 1.2 - pw / 2, deckTop - pH, pw, pH);
+            x.fillRect(p.x1 + p.w1 * 1.2 - pw / 2, deckTop - pH, pw, pH);
+          }
         }
       }
+
+      if (!roadVisible) continue;
 
       // Túnel en vista principal (paredes, techo, luces LED y portales)
       if (TH.tunnel) {
@@ -1700,6 +2230,28 @@ export function draw() {
         if (rr1 > 0.9) quad(p.x1 + cd * p.w1 * (a1 + 0.03), p.y1, p.w1 * 0.03, p.x2 + cd * p.w2 * (a2 + 0.03), p.y2, p.w2 * 0.03, '#fff');
         if (z >= 136 && z <= 142 && z % 2 == 0) quad(p.x1 + cd * p.w1 * (a1 + o1) / 2, p.y1, p.w1 * (o1 - a1) / 2, p.x2 + cd * p.w2 * (a2 + o2) / 2, p.y2, p.w2 * (o2 - a2) / 2, '#ffd400');
         if (z >= 95 && z <= 175) quad(p.x1 + cd * p.w1 * 2.5, p.y1, p.w1 * 0.3, p.x2 + cd * p.w2 * 2.5, p.y2, p.w2 * 0.3, ['#c33', '#36c', '#3a3', '#e90'][Math.floor(z / 6) % 4]);
+      } else {
+        for (const sal of SALIDAS_BOXES) {
+          const offSal = (p.i - sal.inicio + N) % N;
+          if (offSal < sal.largo) {
+            const rampSal1 = Math.min(1, offSal / 14);
+            const rampSal2 = Math.min(1, (offSal + 1) / 14);
+            const bordeIn1 = 1 + 0.06 * rampSal1, bordeIn2 = 1 + 0.06 * rampSal2;
+            const bordeOut1 = bordeIn1 + 0.95 * rampSal1, bordeOut2 = bordeIn2 + 0.95 * rampSal2;
+            quad(p.x1 + cd * p.w1 * (bordeIn1 + bordeOut1) / 2, p.y1, p.w1 * (bordeOut1 - bordeIn1) / 2, p.x2 + cd * p.w2 * (bordeIn2 + bordeOut2) / 2, p.y2, p.w2 * (bordeOut2 - bordeIn2) / 2, '#3a3a40');
+            if (offSal % 3 === 0) {
+              quad(p.x1 + cd * p.w1 * (bordeIn1 + 0.04), p.y1, p.w1 * 0.03, p.x2 + cd * p.w2 * (bordeIn2 + 0.04), p.y2, p.w2 * 0.03, '#ffd400');
+            }
+            if (offSal === 4 && p.w1 > 5) {
+              const bxSign = p.x1 + cd * p.w1 * 1.5;
+              x.fillStyle = '#ff9a1f';
+              x.fillRect(bxSign - p.w1 * 0.16, p.y1 - p.w1 * 0.32, p.w1 * 0.32, p.w1 * 0.16);
+              x.fillStyle = '#111';
+              x.fillRect(bxSign - p.w1 * 0.02, p.y1 - p.w1 * 0.16, p.w1 * 0.04, p.w1 * 0.16);
+            }
+            break;
+          }
+        }
       }
       if (alt) {
         for (const lx of [-0.33, 0.33]) quad(p.x1 + p.w1 * lx, p.y1, p.w1 * 0.025, p.x2 + p.w2 * lx, p.y2, p.w2 * 0.025, '#ddd');
@@ -1730,6 +2282,7 @@ export function draw() {
             x.globalAlpha = 1;
           } else {
             carSpr(cx, cy, w, o.col);
+            dibujarBarraVidaRival(cx, cy - w * 0.55, w * 0.8, o.hp ?? VIDA_MAXIMA_RIVAL);
           }
         }
       }
@@ -1774,18 +2327,19 @@ export function draw() {
 
   if (camMode !== 3) {
     const sc1 = T.sky[1], fr = parseInt(sc1.substr(1, 2), 16), fg2 = parseInt(sc1.substr(3, 2), 16), fb = parseInt(sc1.substr(5, 2), 16);
-    const fgr = x.createLinearGradient(0, HZ, 0, HZ + 75 + 55 * s.wet);
-    fgr.addColorStop(0, 'rgba(' + fr + ',' + fg2 + ',' + fb + ',.95)');
+    const fogH = 28 + 60 * s.wet;
+    const fgr = x.createLinearGradient(0, hy, 0, hy + fogH);
+    fgr.addColorStop(0, 'rgba(' + fr + ',' + fg2 + ',' + fb + ',' + (0.22 + 0.55 * s.wet).toFixed(2) + ')');
     fgr.addColorStop(1, 'rgba(' + fr + ',' + fg2 + ',' + fb + ',0)');
     x.fillStyle = fgr;
-    x.fillRect(0, HZ, W, 75 + 55 * s.wet);
+    x.fillRect(0, hy, W, fogH);
   }
 
   const playerInTunnel = inTunnel(Math.floor(s.pos / segL));
 
   if (T.tint) {
     x.fillStyle = T.tint;
-    x.fillRect(0, camMode === 3 ? 0 : HZ, W, camMode === 3 ? H : H - HZ);
+    x.fillRect(0, camMode === 3 ? 0 : hy, W, camMode === 3 ? H : H - hy);
   }
 
   if (playerInTunnel && camMode !== 3) {
@@ -1906,10 +2460,10 @@ export function draw() {
     const yaw = s.rot * 2.2 + s.spA + (camMode === 1 ? wrapA(hrv + Math.PI) : hrv) + (s.ov > 3.4 && !(s.spinT > 0) ? Math.sin(performance.now() / 40) * 0.07 : 0);
     const pitchTilt = (G.pitch || 0) * 0.45;
     if (camMode === 4) {
-      G.CARD = 0.62 - pitchTilt;
+      G.CARD = 0.44 - pitchTilt;
       x.save();
-      x.translate(W / 2 + tilt * 5, H - 64 - pitchTilt * 18);
-      x.scale(0.62, 0.62);
+      x.translate(W / 2 + tilt * 5, H - 56 - pitchTilt * 14);
+      x.scale(0.45, 0.45);
       car3d(0, 0, yaw, s.drs);
       x.restore();
       G.CARD = 0.32;
@@ -2181,7 +2735,7 @@ export function draw() {
     x.textAlign = 'center';
     x.fillStyle = s.dnf ? '#ff3b30' : '#fff';
     x.font = 'bold 22px "Courier New"';
-    x.fillText(s.dnf ? 'ABANDONO · AUTO DESTRUIDO' : 'META · PUESTO ' + s.place + '/20', W / 2, 56);
+    x.fillText(s.retired ? 'RETIRO EN BOXES' : s.dnf ? 'ABANDONO · AUTO DESTRUIDO' : 'META · PUESTO ' + s.place + '/20', W / 2, 56);
     x.fillStyle = '#fff';
     x.font = '13px "Courier New"';
     x.fillText('Tiempo total: ' + fmt(s.tt) + '  ·  Mejor vuelta: ' + fmt(G.best), W / 2, 82);

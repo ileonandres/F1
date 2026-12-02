@@ -31,12 +31,13 @@ export const TRACKS = [
   { n: 'Volcán', len: 4250, rv: 1.27, mx: 6.4, sc: 7, cp: [[48, 10], [76, 12], [90, 22], [82, 34], [62, 30], [50, 42], [66, 52], [86, 56], [94, 70], [78, 82], [58, 76], [42, 86], [22, 80], [10, 66], [24, 56], [12, 44], [8, 28], [20, 10]], r: ['#26232a', '#2f2b33'], rb: ['#ff6a00', '#111'], g: ['#4a3535', '#3f2c2c', '#573e3e'], mt: '#7a2a1a' },
   { n: 'Parque Real', insp: 'Monza', len: 4200, rv: 1.30, mx: 4.2, sc: 0, cp: [[18, 58], [40, 58], [62, 58], [80, 58], [86, 55], [80, 51], [88, 48], [94, 40], [96, 28], [88, 18], [76, 14], [66, 18], [58, 24], [50, 24], [42, 16], [30, 12], [18, 16], [10, 28], [8, 44]], r: ['#55555c', '#5e5e66'], rb: ['#e10600', '#fff'], g: ['#2f8f3a', '#2a8234', '#37a043'], mt: '#4d6d58' },
   { n: 'Puerto Principado', insp: 'Mónaco', len: 2300, rv: 1.33, mx: 6.8, sc: 3, cp: [[14, 50], [26, 56], [42, 58], [56, 54], [66, 58], [80, 56], [88, 46], [84, 36], [72, 30], [62, 34], [56, 26], [44, 22], [34, 28], [22, 24], [12, 32], [8, 42]], r: ['#2b2b30', '#34343a'], rb: ['#e10600', '#fff'], g: ['#7e8a96', '#74808c', '#8894a0'], mt: '#3a4658' },
-  { n: 'Colinas doradas', insp: 'Suzuka', len: 3600, rv: 1.36, mx: 3.6, sc: 6, bridge: 6000, cp: [[43.8, 44.6], [49.0, 39.1], [54.1, 33.6], [59.3, 28.1], [65.5, 23.4], [71.7, 22.0], [77.9, 23.1], [83.2, 26.6], [86.8, 31.8], [88.0, 38.0], [86.8, 44.2], [83.2, 49.4], [77.9, 52.9], [71.7, 54.0], [65.5, 52.6], [59.3, 47.9], [54.1, 42.4], [49.0, 36.9], [43.8, 31.4], [34.5, 23.4], [28.3, 22.0], [22.1, 23.1], [16.8, 26.6], [13.2, 31.8], [12.0, 38.0], [13.2, 44.2], [16.8, 49.4], [22.1, 52.9], [28.3, 54.0], [34.5, 52.6]], r: ['#4a4540', '#524d47'], rb: ['#e8a200', '#111'], g: ['#a8721e', '#9a6619', '#b67f24'], mt: '#5a3414' },
+  { n: 'Colinas doradas', insp: 'Suzuka', len: 3600, rv: 1.36, mx: 3.6, sc: 6, bridge: 14500, cp: [[43.8, 44.6], [49.0, 39.1], [54.1, 33.6], [59.3, 28.1], [65.5, 23.4], [71.7, 22.0], [77.9, 23.1], [83.2, 26.6], [86.8, 31.8], [88.0, 38.0], [86.8, 44.2], [83.2, 49.4], [77.9, 52.9], [71.7, 54.0], [65.5, 52.6], [59.3, 47.9], [54.1, 42.4], [49.0, 36.9], [43.8, 31.4], [34.5, 23.4], [28.3, 22.0], [22.1, 23.1], [16.8, 26.6], [13.2, 31.8], [12.0, 38.0], [13.2, 44.2], [16.8, 49.4], [22.1, 52.9], [28.3, 54.0], [34.5, 52.6]], r: ['#4a4540', '#524d47'], rb: ['#e8a200', '#111'], g: ['#a8721e', '#9a6619', '#b67f24'], mt: '#5a3414' },
   { n: 'Bosque de arden', insp: 'Spa', len: 4600, rv: 1.39, mx: 5.0, sc: 0, el: u => 4200 * Math.sin(2 * Math.PI * u) + 1800 * Math.sin(6 * Math.PI * u + 1), cp: [[20, 56], [44, 60], [68, 58], [84, 50], [90, 38], [80, 30], [68, 34], [60, 26], [66, 14], [52, 8], [36, 12], [28, 22], [14, 26], [8, 40]], r: ['#40454b', '#494e55'], rb: ['#e10600', '#fff'], g: ['#1c5a2c', '#184f26', '#216a33'], mt: '#2b4a3a' },
   { n: 'Gran ciudad', insp: 'Buenos Aires', len: 3300, rv: 1.42, mx: 4.8, sc: 2, cp: [[16, 60], [40, 62], [64, 60], [84, 56], [92, 46], [88, 34], [74, 30], [64, 36], [54, 30], [60, 20], [48, 12], [32, 16], [26, 26], [14, 30], [8, 44]], r: ['#505057', '#5a5a62'], rb: ['#00a8e8', '#fff'], g: ['#4fae4a', '#46a043', '#58b852'], mt: '#6b7f8e' },
   { n: 'Desierto de Sakhir', insp: 'Bahréin', len: 3900, rv: 1.45, mx: 5.8, sc: 1, cp: [[16, 66], [44, 66], [72, 66], [86, 62], [78, 52], [62, 52], [72, 42], [88, 38], [92, 26], [76, 18], [56, 22], [48, 34], [36, 30], [42, 16], [24, 12], [10, 22], [10, 46]], r: ['#46423d', '#504b45'], rb: ['#e10600', '#fff'], g: ['#d4ae66', '#c8a159', '#deb872'], mt: '#9e6838' },
   { n: 'Dunas del norte', insp: 'Zandvoort', len: 3450, rv: 1.48, mx: 5.6, sc: 5, el: u => 2800 * Math.sin(4 * Math.PI * u) + 1400 * Math.cos(6 * Math.PI * u), cp: [[18, 62], [46, 64], [72, 62], [88, 52], [82, 40], [66, 44], [58, 36], [74, 26], [86, 16], [68, 10], [50, 16], [44, 28], [32, 26], [24, 16], [12, 24], [10, 44]], r: ['#3d424a', '#464b54'], rb: ['#ff6a00', '#fff'], g: ['#c2b280', '#b5a472', '#cfc08e'], mt: '#7e8c99' },
-  { n: 'Costa Esmeralda', insp: 'Túnel Costero', len: 3850, rv: 1.35, mx: 5.9, sc: 5, tunnel: [1150, 1780], el: u => 1600 * Math.sin(2 * Math.PI * u - 0.5), cp: [[16, 62], [42, 64], [68, 62], [86, 54], [94, 40], [88, 24], [74, 14], [56, 12], [44, 20], [52, 32], [68, 36], [62, 46], [44, 44], [32, 34], [18, 36], [10, 48]], r: ['#343842', '#3d424e'], rb: ['#00e5ff', '#ffffff'], g: ['#2ca880', '#259672', '#33ba8e'], mt: '#3b5c78' }
+  { n: 'Costa Esmeralda', insp: 'Túnel Costero', len: 3850, rv: 1.35, mx: 5.9, sc: 5, costa: 1, tunnel: [1150, 1780], el: u => 1600 * Math.sin(2 * Math.PI * u - 0.5), cp: [[16, 62], [42, 64], [68, 62], [86, 54], [94, 40], [88, 24], [74, 14], [56, 12], [44, 20], [52, 32], [68, 36], [62, 46], [44, 44], [32, 34], [18, 36], [10, 48]], r: ['#343842', '#3d424e'], rb: ['#00e5ff', '#ffffff'], g: ['#2ca880', '#259672', '#33ba8e'], mt: '#3b5c78' },
+  { n: 'Acantilado del Túnel', insp: 'Costa Sur', len: 3750, rv: 1.40, mx: 5.4, sc: 5, costa: 1, tunnel: [1520, 2180], el: u => 1500 * Math.sin(2 * Math.PI * u), cp: [[14, 58], [38, 62], [66, 62], [86, 52], [92, 36], [82, 20], [64, 14], [48, 22], [36, 16], [20, 20], [10, 36]], r: ['#353a45', '#3e4452'], rb: ['#00e5ff', '#ffffff'], g: ['#29a37b', '#228f6c', '#30b588'], mt: '#3b5c78' }
 ];
 
 export const MX = [];
@@ -46,13 +47,19 @@ export const ANG = [];
 export const DEC = [];
 export const DRSZ = [];
 export const HY = [];
+export const SALIDAS_BOXES = [];
 
+// Desbloqueo temporal de todas las pistas para pruebas
+G.nUn = TRACKS.length;
+G.forceT = null;
+/*
 try {
   const savedUnlocked = +localStorage.getItem('f1n') || (localStorage.getItem('f1u') === '1' ? 2 : 1);
   G.nUn = Math.max(1, Math.min(TRACKS.length, savedUnlocked));
   const forcedTrack = localStorage.getItem('f1force');
   if (forcedTrack !== null && +forcedTrack < G.nUn) G.forceT = +forcedTrack;
 } catch (err) {}
+*/
 
 export function inTunnel(segmentIndex) {
   const tunnelRange = TRACKS[G.track]?.tunnel;
@@ -182,7 +189,7 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
       for (let i = 0; i < totalSegments; i++) {
         let distFromBridge = Math.abs(i - crossover.hi);
         distFromBridge = Math.min(distFromBridge, totalSegments - distFromBridge);
-        const rampFactor = Math.max(0, Math.min(1, (distFromBridge - 160) / 720));
+        const rampFactor = Math.max(0, Math.min(1, (distFromBridge - 110) / 320));
         HY[i] = trackConfig.bridge * (1 - rampFactor * rampFactor * (3 - 2 * rampFactor));
       }
     }
@@ -204,8 +211,38 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
   straightRuns.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
   straightRuns.slice(0, 2).forEach(zone => DRSZ.push(zone));
 
-  // Decoración lateral (se omite dentro y cerca de los portales del túnel)
+  // Salidas secundarias hacia el boxes real (evitan puentes, túneles y la entrada principal)
   const tunnelRange = trackConfig?.tunnel;
+  SALIDAS_BOXES.length = 0;
+  const largoSalida = 56;
+  const esTramoValidoSalida = inicio => {
+    for (let k = -10; k <= largoSalida + 10; k++) {
+      const segIdx = ((inicio + k) % totalSegments + totalSegments) % totalSegments;
+      if (Math.abs(HY[segIdx] || 0) > 350) return false;
+      if (tunnelRange && segIdx >= tunnelRange[0] - 15 && segIdx <= tunnelRange[1] + 15) return false;
+      const pitOff = ((segIdx - G.PIT_IN) % totalSegments + totalSegments) % totalSegments;
+      if (pitOff < PIT_LEN + 40 || pitOff > totalSegments - 40) return false;
+    }
+    return true;
+  };
+  for (const fraccion of [0.24, 0.5, 0.74]) {
+    const objetivo = Math.floor(totalSegments * fraccion);
+    for (let paso = 0; paso < 420; paso += 12) {
+      for (const dir of [1, -1]) {
+        const candidato = ((objetivo + dir * paso) % totalSegments + totalSegments) % totalSegments;
+        if (esTramoValidoSalida(candidato)) {
+          const repetido = SALIDAS_BOXES.some(sal => Math.abs(sal.inicio - candidato) < 180);
+          if (!repetido) {
+            SALIDAS_BOXES.push({ inicio: candidato, fin: (candidato + largoSalida) % totalSegments, largo: largoSalida });
+            paso = 9999;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // Decoración lateral (se omite dentro y cerca de los portales del túnel)
   DEC.length = 0;
   for (let i = 0; i < totalSegments; i++) {
     const items = [];
@@ -227,7 +264,8 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
 
     const pitOffset = ((i - G.PIT_IN) % totalSegments + totalSegments) % totalSegments;
     const isPitZone = pitOffset < PIT_LEN + 12 || pitOffset > totalSegments - 16;
-    DEC.push(isPitZone ? items.filter(dec => dec.x < 0) : items);
+    const enSalidaBox = SALIDAS_BOXES.some(sal => ((i - sal.inicio + totalSegments) % totalSegments) < sal.largo + 8);
+    DEC.push((isPitZone || enSalidaBox) ? items.filter(dec => dec.x < 0) : items);
   }
 }
 
@@ -306,10 +344,27 @@ export function drawMini() {
 
   // Marca de puente elevado
   if (G.XO) {
-    const [bx, by] = mp(G.XO.hi);
+    ctx.save();
     ctx.strokeStyle = '#ffd400';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    for (let i = G.XO.hi - 90; i <= G.XO.hi + 90; i += 10) {
+      const [px, py] = mp(i);
+      i === G.XO.hi - 90 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+    const [bx, by] = mp(G.XO.hi);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 1.5;
     ctx.strokeRect(bx - 4, by - 4, 8, 8);
+    ctx.restore();
+  }
+
+  // Salidas al boxes en minimapa
+  for (const sal of SALIDAS_BOXES) {
+    const [sx, sy] = mp(sal.inicio + 12);
+    ctx.fillStyle = '#ff9a1f';
+    ctx.fillRect(sx - 2, sy - 2, 4, 4);
   }
 
   // Línea de meta

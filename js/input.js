@@ -1,7 +1,7 @@
 import { c, W, H, G, UPG, SL, buy, saveG } from './state.js';
 import { snd } from './audio.js';
 import { TRACKS, toggleTrack, pickTire } from './tracks.js';
-import { init, doQuali, skipQuali, startRace } from './physics.js';
+import { init, doQuali, skipQuali, startRace, retirarEnBoxes } from './physics.js';
 
 export function setupInput() {
   onkeydown = e => {
@@ -93,6 +93,7 @@ export function setupInput() {
         if (key === 'arrowright' || key === 'd') G.sel = (G.sel + 1) % 6;
         if ('123456'.includes(key)) pickTire(+key - 1);
         if (key === 'enter') pickTire(G.sel);
+        if (key === 'r') retirarEnBoxes();
         return;
       }
       if (key === 'escape' && G.ch) {
@@ -174,6 +175,10 @@ export function setupInput() {
           return;
         }
         if (G.pitMode) {
+          if (ty >= 256) {
+            retirarEnBoxes();
+            return;
+          }
           if (ty > 70 && ty < 252) pickTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
           return;
         }
