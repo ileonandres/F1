@@ -1,6 +1,6 @@
-import { x, W, H, HZ, segL, roadW, camH, camD, DRAW, MAX, LAPS, PIT_LEN, G, TIRES, TOD, UPG, UCOST, SL, VIDA_MAXIMA_RIVAL, maxHp, wrapA, fmt, shd, rgbaH } from './state.js';
+import { x, W, H, HZ, segL, roadW, camH, camD, DRAW, MAX, LAPS, PIT_LEN, G, TIRES, TOD, UPG, UCOST, SL, VIDA_MAXIMA_RIVAL, NAMES, maxHp, wrapA, fmt, shd, rgbaH } from './state.js';
 import { snd } from './audio.js';
-import { TRACKS, MX, MY, segs, DEC, HY, MW, MH, mc, mp, SALIDAS_BOXES, trackAt, trkTang, inTunnel } from './tracks.js';
+import { TRACKS, MX, MY, segs, BANK, DEC, HY, MW, MH, mc, mp, SALIDAS_BOXES, trackAt, trkTang, inTunnel } from './tracks.js';
 import { drawStars } from './sky.js';
 import { standRows } from './physics.js';
 
@@ -1488,7 +1488,9 @@ function topView(GG, RD, RB, T, TH, ti) {
 
 function drawTower() {
   const s = G.s, L = G.L, tp = (s.lap - 1) * L + s.pos;
-  const all = s.cars.map((o, i) => ({ n: ['M. Duarte','L. Okafor','S. Lindqvist','R. Petrov','H. Nakamura','D. Costa','J. Moreau','A. Haddad','T. Brandt','E. Silva','K. Novak','P. Ortega','V. Laurent','N. Fischer','C. Mendes','I. Kovac','B. Andersen','Y. Sato','F. Rivera'][i], p: o.t, out: o.out })).filter(r => !r.out);
+  const all = s.cars
+    .map((o, i) => ({ n: NAMES[i] || ('Piloto ' + (i + 1)), p: o.t, out: o.out }))
+    .filter(r => !r.out);
   all.push({ n: 'TÚ', p: tp, me: 1 });
   all.sort((a, b) => b.p - a.p);
   const idx = all.findIndex(r => r.me), st = Math.max(0, Math.min(all.length - 5, idx - 2)), rows = all.slice(st, st + 5);
@@ -1585,7 +1587,8 @@ function drawAsk() {
 }
 
 function drawQual() {
-  const s = G.s, NAMES = ['M. Duarte','L. Okafor','S. Lindqvist','R. Petrov','H. Nakamura','D. Costa','J. Moreau','A. Haddad','T. Brandt','E. Silva','K. Novak','P. Ortega','V. Laurent','N. Fischer','C. Mendes','I. Kovac','B. Andersen','Y. Sato','F. Rivera'];
+  const s = G.s;
+  const totalCars = s.G ? s.G.length : s.cars.length + 1;
   x.fillStyle = 'rgba(0,0,0,.9)';
   x.fillRect(0, 0, W, H);
   x.textAlign = 'center';
@@ -1594,14 +1597,14 @@ function drawQual() {
   x.fillText('CLASIFICACIÓN', W / 2, 24);
   x.font = '12px "Courier New"';
   x.fillStyle = '#ffd400';
-  x.fillText('Tu tiempo: ' + (s.lapT > 900 ? 'sin tiempo' : fmt(s.lapT)) + ' · sales ' + (s.pPos + 1) + 'º de 20', W / 2, 42);
+  x.fillText('Tu tiempo: ' + (s.lapT > 900 ? 'sin tiempo' : fmt(s.lapT)) + ' · sales ' + (s.pPos + 1) + 'º de ' + totalCars, W / 2, 42);
   s.G.slice(0, 10).forEach((r, i) => {
     const y = 62 + i * 18, me = r.id < 0;
     x.fillStyle = me ? 'rgba(255,215,0,.22)' : (i % 2 ? 'rgba(255,255,255,.04)' : 'rgba(255,255,255,.08)');
     x.fillRect(100, y - 12, 280, 16);
     x.textAlign = 'left';
     x.fillStyle = me ? '#ffd400' : '#fff';
-    x.fillText((i + 1) + '. ' + (me ? 'TÚ' : NAMES[r.id]), 110, y);
+    x.fillText((i + 1) + '. ' + (me ? 'TÚ' : (NAMES[r.id] || ('Piloto ' + (r.id + 1)))), 110, y);
     x.textAlign = 'right';
     x.fillText(r.t > 900 ? '--' : fmt(r.t), 370, y);
   });
@@ -1932,10 +1935,14 @@ export function draw() {
       const dz = (((s.scT - tp) % L) + L) % L + off, n = Math.floor(dz / segL);
       if (n > 0 && n < drawN - 1) (by[n] = by[n] || []).push({ o: { x: s.scX, col: '#ff9d00', sc: 1, a: s.scA }, p: (dz % segL) / segL });
     }
-
-    for (let n = drawN - 1; n >= 0; n--) {
+  for (let n = drawN - 1; n >= 0; n--) {
       const p = P[n], alt = (Math.floor(p.i / 3) % 2);
       const segIdx = ((p.i % N) + N) % N;
+      const bk1 = (BANK[segIdx] || 0) * 0.14;
+      const bk2 = (BANK[(segIdx + 1) % N] || 0) * 0.14;
+      const x1b = p.x1 + p.w1 * bk1;
+      const x2b = p.x2 + p.w2 * bk2;
+
       let absDist = 9999;
       let onBridge = false;
       let onRamp = false;
@@ -2093,18 +2100,18 @@ export function draw() {
         }
       }
 
-      if (roadVisible) {
+if (roadVisible) {
         const zr = ((p.i - PIT_IN) % N + N) % N;
         if (zr < 110 || (zr > PIT_LEN - 35 && zr < PIT_LEN)) {
-          quad(p.x1 - cd * p.w1 * 1.075, p.y1, p.w1 * 0.075, p.x2 - cd * p.w2 * 1.075, p.y2, p.w2 * 0.075, alt ? RB[0] : RB[1]);
+          quad(x1b - cd * p.w1 * 1.075, p.y1, p.w1 * 0.075, x2b - cd * p.w2 * 1.075, p.y2, p.w2 * 0.075, alt ? RB[0] : RB[1]);
         } else {
-          quad(p.x1, p.y1, p.w1 * 1.15, p.x2, p.y2, p.w2 * 1.15, alt ? RB[0] : RB[1]);
+          quad(x1b, p.y1, p.w1 * 1.15, x2b, p.y2, p.w2 * 1.15, alt ? RB[0] : RB[1]);
         }
-        quad(p.x1, p.y1, p.w1, p.x2, p.y2, p.w2, RD[alt ? 0 : 1]);
+        quad(x1b, p.y1, p.w1, x2b, p.y2, p.w2, RD[alt ? 0 : 1]);
 
         // Flechas/galones luminosos de subida en la rampa hacia el puente
         if (onRamp && p.e2 > p.e1 + 6 && p.i % 10 === 0) {
-          quad(p.x1, p.y1, p.w1 * 0.24, p.x2, p.y2, p.w2 * 0.04, 'rgba(255,212,0,0.48)');
+          quad(x1b, p.y1, p.w1 * 0.24, x2b, p.y2, p.w2 * 0.04, 'rgba(255,212,0,0.48)');
         }
       }
 
@@ -2254,12 +2261,12 @@ export function draw() {
         }
       }
       if (alt) {
-        for (const lx of [-0.33, 0.33]) quad(p.x1 + p.w1 * lx, p.y1, p.w1 * 0.025, p.x2 + p.w2 * lx, p.y2, p.w2 * 0.025, '#ddd');
+        for (const lx of [-0.33, 0.33]) quad(x1b + p.w1 * lx, p.y1, p.w1 * 0.025, x2b + p.w2 * lx, p.y2, p.w2 * 0.025, '#ddd');
       }
       if (p.i % N < 3) {
         for (let j = 0; j < 8; j++) {
           const o = (j + 0.5) / 4 - 1;
-          quad(p.x1 + p.w1 * o, p.y1, p.w1 / 8, p.x2 + p.w2 * o, p.y2, p.w2 / 8, (j + p.i) % 2 ? '#111' : '#fff');
+          quad(x1b + p.w1 * o, p.y1, p.w1 / 8, x2b + p.w2 * o, p.y2, p.w2 / 8, (j + p.i) % 2 ? '#111' : '#fff');
         }
       }
       const dl = DEC[p.i % N];
@@ -2275,7 +2282,7 @@ export function draw() {
       if (ti === 2 && p.i % 4 === 0) LG.push(p.x1 - p.w1 * 1.22, p.y1, Math.max(0.8, p.w1 * 0.016), p.x1 + p.w1 * 1.22, Math.min(1, p.w1 / 70));
       if (by[n]) {
         for (const { o, p: pc } of by[n]) {
-          const cx = p.x1 + (p.x2 - p.x1) * pc + (p.w1 + (p.w2 - p.w1) * pc) * o.x * cd, cy = p.y1 + (p.y2 - p.y1) * pc, w = (p.w1 + (p.w2 - p.w1) * pc) * 0.32;
+          const cx = (x1b + (x2b - x1b) * pc) + (p.w1 + (p.w2 - p.w1) * pc) * o.x * cd, cy = p.y1 + (p.y2 - p.y1) * pc, w = (p.w1 + (p.w2 - p.w1) * pc) * 0.32;
           if (o.sc) {
             x.globalAlpha = o.a;
             carSC(cx, cy, w * 1.12);
@@ -2288,7 +2295,7 @@ export function draw() {
       }
       if (ib[n]) {
         for (const { it, p: pc } of ib[n]) {
-          const cx = p.x1 + (p.x2 - p.x1) * pc + (p.w1 + (p.w2 - p.w1) * pc) * it.x * cd, cy = p.y1 + (p.y2 - p.y1) * pc, r = (p.w1 + (p.w2 - p.w1) * pc) * 0.06, yy = cy - r * 1.1;
+          const cx = (x1b + (x2b - x1b) * pc) + (p.w1 + (p.w2 - p.w1) * pc) * it.x * cd, cy = p.y1 + (p.y2 - p.y1) * pc, r = (p.w1 + (p.w2 - p.w1) * pc) * 0.06, yy = cy - r * 1.1;
           groundShadow(cx, cy, r * 1.2, r * 0.38);
           if (it.t === 0) {
             x.fillStyle = '#ffd400';
@@ -2443,6 +2450,11 @@ export function draw() {
       x.beginPath();
       x.arc(p.x, p.y, 3 + (1 - p.t) * 7, 0, 7);
       x.fill();
+    } else if (p.c === 4) {
+      x.fillStyle = 'rgba(130,210,255,' + Math.min(0.85, 0.9 * p.t) + ')';
+      x.beginPath();
+      x.arc(p.x, p.y, 2.2 + (0.9 - p.t) * 4, 0, 7);
+      x.fill();
     } else if (p.c) {
       x.fillStyle = 'rgba(160,130,90,' + (0.55 * p.t) + ')';
       x.beginPath();
@@ -2502,7 +2514,8 @@ export function draw() {
   x.fillRect(0, 0, W, 20);
   x.fillStyle = '#fff';
   x.font = 'bold 12px "Courier New"';
-  x.fillText(s.q ? 'CLASIFICACIÓN' : 'POS ' + s.place + '/20', 6, 14);
+  x.fillText(s.q ? 'CLASIFICACIÓN' : 'POS ' + s.place + '/' + (s.cars.length + 1), 6, 14);
+  
   if (!s.q) x.fillText('VUELTA ' + s.lap + '/' + LAPS, 80, 14);
   x.fillText(fmt(s.lapT), 170, 14);
   x.fillStyle = '#ffd400';
@@ -2735,7 +2748,7 @@ export function draw() {
     x.textAlign = 'center';
     x.fillStyle = s.dnf ? '#ff3b30' : '#fff';
     x.font = 'bold 22px "Courier New"';
-    x.fillText(s.retired ? 'RETIRO EN BOXES' : s.dnf ? 'ABANDONO · AUTO DESTRUIDO' : 'META · PUESTO ' + s.place + '/20', W / 2, 56);
+    x.fillText(s.retired ? 'RETIRO EN BOXES' : s.dnf ? 'ABANDONO · AUTO DESTRUIDO' : 'META · PUESTO ' + s.place + '/' + (s.cars.length + 1), W / 2, 56);
     x.fillStyle = '#fff';
     x.font = '13px "Courier New"';
     x.fillText('Tiempo total: ' + fmt(s.tt) + '  ·  Mejor vuelta: ' + fmt(G.best), W / 2, 82);

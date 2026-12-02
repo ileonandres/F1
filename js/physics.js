@@ -1,6 +1,6 @@
 import { W, H, segL, MAX, TURBO, LAPS, PIT_LEN, G, TIRES, NAMES, COLORES_ESCUDERIAS, VIDA_MAXIMA_RIVAL, PTS, SL, maxHp, wrapA, pop, radio, saveG } from './state.js';
 import { snd } from './audio.js';
-import { TRACKS, segs, ANG, DRSZ, HY, MX, MY, SALIDAS_BOXES, setTrack } from './tracks.js';
+import { TRACKS, segs, BANK, ANG, DRSZ, HY, MX, MY, SALIDAS_BOXES, setTrack, inTunnel } from './tracks.js';
 
 export const RV = () => 1 + (TRACKS[G.track].rv - 1) * 0.6;
 
@@ -31,6 +31,22 @@ export function spray(n) {
   const s = G.s;
   for (let i = 0; i < n; i++) {
     s.sprk.push({ x: W / 2 + (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 26), y: H - 24 + Math.random() * 8, vx: (Math.random() - 0.5) * 90, vy: -(40 + Math.random() * 90), t: 0.35 + Math.random() * 0.35, c: 2 });
+  }
+}
+
+export function emitirSalpicaduraAgua(intensidad) {
+  const s = G.s;
+  const cantidad = Math.min(14, Math.max(3, Math.round(intensidad * 10)));
+  for (let i = 0; i < cantidad; i++) {
+    const lado = i % 2 === 0 ? -1 : 1;
+    s.sprk.push({
+      x: W / 2 + lado * (22 + Math.random() * 45),
+      y: H - 24 + (Math.random() - 0.5) * 10,
+      vx: lado * (70 + Math.random() * 150) * intensidad,
+      vy: -(90 + Math.random() * 190) * intensidad,
+      t: 0.45 + Math.random() * 0.45,
+      c: 4
+    });
   }
 }
 
@@ -296,7 +312,7 @@ export function init() {
     pos: 0, v: 0, px: 0, tt: 0, lap: 1, lapT: 0, score: 0, hit: 0, over: false, flash: 0, place: 20,
     fallT: 0, fallVy: 0, fallZ: 0, brokenRails: {}, cars: []
   };
-  for (let i = 0; i < 19; i++) {
+  for (let i = 0; i < 22; i++) {
     G.s.cars.push({
       t: segL * (10 + i * 7),
       x: i % 2 ? 0.45 : -0.45,
@@ -452,6 +468,33 @@ export function step(dt) {
   s.wear = Math.min(1, s.wear + (s.rain ? tire.ww : tire.w) * (1 - 0.1 * U.sus) * (1 + Math.max(0, s.tmp - tire.tw[1]) / 25) * dt * wF);
   const gr = (s.rain ? tire.wgr : tire.gr) * (1 - 0.35 * Math.pow(s.wear, 1.5)) * (1 + 0.07 * U.wing) * tf;
 
+  const trackActual = TRACKS[G.track];
+  const banking = (typeof BANK !== 'undefined' && BANK[segActual]) ? BANK[segActual] : 0;
+
+  // El peralte ayuda a sostener el auto en curvas inclinadas
+  const apoyoPeralte = 1 + Math.abs(banking) * 0.35;
+  const efectoGravedadCurva = 0;
+
+  // En pistas costeras, entrar al agua moja, frena y levanta salpicaduras
+  const enAgua = Boolean(trackActual?.costa && !inTunnel(segActual) && Math.abs(s.px) > 1.75);
+  if (enAgua) {
+    s.wet = Math.min(1, s.wet + dt * 1.4);
+    s.soakedT = 3.0;
+    if (Math.abs(s.v) > 250) {
+      s.v -= MAX * 1.25 * dt;
+      if (Math.random() < 0.85) emitirSalpicaduraAgua(Math.min(1.5, 0.5 + sp));
+      if (!s.waterWarnT || s.waterWarnT <= 0) {
+        s.waterWarnT = 4.0;
+        radio('¡Cuidado con el agua! Te moja y te frena');
+      }
+    }
+  }
+  if (s.waterWarnT > 0) s.waterWarnT -= dt;
+  if (s.soakedT > 0) {
+    s.soakedT -= dt;
+    s.wet = Math.max(s.wet, s.rain ? 1 : 0.65);
+  }
+
   const dir = lock ? 0 : ((k.arrowright || k.d || k.tr) ? 1 : 0) - ((k.arrowleft || k.a || k.tl) ? 1 : 0);
   const cmR = s.camR, cBase = cmR < 0 ? Math.PI : 0, hr0 = wrapA(s.hd - cBase);
   const hb = !lock && (k.shift || k.z || k.hb), free = !lock && (hb || Math.abs(hr0) > 0.9);
@@ -481,7 +524,7 @@ export function step(dt) {
     s.flipped = false;
   }
 
-  s.px += (free ? 0 : cmR * dir * dxp * 1.2 * (0.7 + 0.3 * gr) * (off ? 1.7 : 1)) - dxp * sp * cur * 0.25 / gr + s.v * Math.sin(s.hd) * dt / 2000 + (lock ? s.spinD * 0.45 * sp * dt : 0);
+  s.px += (free ? 0 : cmR * dir * dxp * 1.2 * (0.7 + 0.3 * gr) * (off ? 1.7 : 1)) - (dxp * sp * cur * 0.25 / (gr * apoyoPeralte)) - efectoGravedadCurva + s.v * Math.sin(s.hd) * dt / 2000 + (lock ? s.spinD * 0.45 * sp * dt : 0);
   s.px = Math.max(-2.2, Math.min(2.2, s.px));
 
   // Verificar si el auto se sale del puente elevado (altura > 1100 y fuera de los bordes de la calzada)

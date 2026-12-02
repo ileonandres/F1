@@ -37,29 +37,37 @@ export const TRACKS = [
   { n: 'Desierto de Sakhir', insp: 'Bahréin', len: 3900, rv: 1.45, mx: 5.8, sc: 1, cp: [[16, 66], [44, 66], [72, 66], [86, 62], [78, 52], [62, 52], [72, 42], [88, 38], [92, 26], [76, 18], [56, 22], [48, 34], [36, 30], [42, 16], [24, 12], [10, 22], [10, 46]], r: ['#46423d', '#504b45'], rb: ['#e10600', '#fff'], g: ['#d4ae66', '#c8a159', '#deb872'], mt: '#9e6838' },
   { n: 'Dunas del norte', insp: 'Zandvoort', len: 3450, rv: 1.48, mx: 5.6, sc: 5, el: u => 2800 * Math.sin(4 * Math.PI * u) + 1400 * Math.cos(6 * Math.PI * u), cp: [[18, 62], [46, 64], [72, 62], [88, 52], [82, 40], [66, 44], [58, 36], [74, 26], [86, 16], [68, 10], [50, 16], [44, 28], [32, 26], [24, 16], [12, 24], [10, 44]], r: ['#3d424a', '#464b54'], rb: ['#ff6a00', '#fff'], g: ['#c2b280', '#b5a472', '#cfc08e'], mt: '#7e8c99' },
   { n: 'Costa Esmeralda', insp: 'Túnel Costero', len: 3850, rv: 1.35, mx: 5.9, sc: 5, costa: 1, tunnel: [1150, 1780], el: u => 1600 * Math.sin(2 * Math.PI * u - 0.5), cp: [[16, 62], [42, 64], [68, 62], [86, 54], [94, 40], [88, 24], [74, 14], [56, 12], [44, 20], [52, 32], [68, 36], [62, 46], [44, 44], [32, 34], [18, 36], [10, 48]], r: ['#343842', '#3d424e'], rb: ['#00e5ff', '#ffffff'], g: ['#2ca880', '#259672', '#33ba8e'], mt: '#3b5c78' },
-  { n: 'Acantilado del Túnel', insp: 'Costa Sur', len: 3750, rv: 1.40, mx: 5.4, sc: 5, costa: 1, tunnel: [1520, 2180], el: u => 1500 * Math.sin(2 * Math.PI * u), cp: [[14, 58], [38, 62], [66, 62], [86, 52], [92, 36], [82, 20], [64, 14], [48, 22], [36, 16], [20, 20], [10, 36]], r: ['#353a45', '#3e4452'], rb: ['#00e5ff', '#ffffff'], g: ['#29a37b', '#228f6c', '#30b588'], mt: '#3b5c78' }
+  {
+    n: 'Acantilado del Túnel',
+    insp: 'IndyCar + Costa',
+    len: 3750,
+    rv: 1.40,
+    mx: 5.6,
+    sc: 5,
+    costa: 1,
+    banked: true,
+    tunnel: [1220, 2120],
+    el: u => 1900 * Math.sin(2 * Math.PI * u) + 900 * Math.cos(4 * Math.PI * u),
+    cp: [[14, 58], [38, 62], [66, 62], [88, 52], [94, 34], [84, 18], [64, 14], [48, 24], [34, 14], [18, 20], [10, 38]]
+  }
 ];
+TRACKS[16].r = ['#333944', '#3c4350'];
+TRACKS[16].rb = ['#ff9a1f', '#00e5ff'];
+TRACKS[16].g = ['#29a37b', '#228f6c', '#30b588'];
+TRACKS[16].mt = '#34536e';
 
 export const MX = [];
 export const MY = [];
 export const segs = [];
 export const ANG = [];
+export const BANK = []; // Inclinación lateral (peralte estilo IndyCar) por segmento
 export const DEC = [];
 export const DRSZ = [];
 export const HY = [];
 export const SALIDAS_BOXES = [];
 
-// Desbloqueo temporal de todas las pistas para pruebas
 G.nUn = TRACKS.length;
 G.forceT = null;
-/*
-try {
-  const savedUnlocked = +localStorage.getItem('f1n') || (localStorage.getItem('f1u') === '1' ? 2 : 1);
-  G.nUn = Math.max(1, Math.min(TRACKS.length, savedUnlocked));
-  const forcedTrack = localStorage.getItem('f1force');
-  if (forcedTrack !== null && +forcedTrack < G.nUn) G.forceT = +forcedTrack;
-} catch (err) {}
-*/
 
 export function inTunnel(segmentIndex) {
   const tunnelRange = TRACKS[G.track]?.tunnel;
@@ -122,6 +130,7 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
   MY.length = 0;
   segs.length = 0;
   ANG.length = 0;
+  BANK.length = 0;
 
   const splinePoints = interpolateSpline(controlPoints);
   const cumulativeDist = [0];
@@ -167,16 +176,24 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
 
   const curvatureScale = maxCurvature / Math.max(...smoothedCurvatures.map(Math.abs));
   smoothedCurvatures.forEach(curv => {
-    segs.push(curv * curvatureScale);
+    const scaled = curv * curvatureScale;
+    segs.push(scaled);
     ANG.push(curv);
   });
+
+  // Calcular peralte estilo IndyCar en curvas pronunciadas (enfatizado en la Pista 17)
+  const trackConfig = TRACKS[trackIndex];
+  const bankingMultiplier = trackConfig?.banked ? 0.24 : 0.04;
+  for (let i = 0; i < totalSegments; i++) {
+    const bankValue = Math.max(-0.32, Math.min(0.32, segs[i] * bankingMultiplier));
+    BANK.push(bankValue);
+  }
 
   // Elevación y puente
   HY.length = 0;
   G.XO = null;
   for (let i = 0; i < totalSegments; i++) HY.push(0);
 
-  const trackConfig = TRACKS[trackIndex];
   if (trackConfig?.el) {
     for (let i = 0; i < totalSegments; i++) {
       HY[i] = trackConfig.el(i / totalSegments);
@@ -211,7 +228,7 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
   straightRuns.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
   straightRuns.slice(0, 2).forEach(zone => DRSZ.push(zone));
 
-  // Salidas secundarias hacia el boxes real (evitan puentes, túneles y la entrada principal)
+  // Salidas secundarias hacia boxes
   const tunnelRange = trackConfig?.tunnel;
   SALIDAS_BOXES.length = 0;
   const largoSalida = 56;
@@ -242,11 +259,11 @@ export function build(controlPoints, totalSegments, maxCurvature, trackIndex) {
     }
   }
 
-  // Decoración lateral (se omite dentro y cerca de los portales del túnel)
+  // Decoración lateral
   DEC.length = 0;
   for (let i = 0; i < totalSegments; i++) {
     const items = [];
-    const nearOrInsideTunnel = tunnelRange && i >= tunnelRange[0] - 12 && i <= tunnelRange[1] + 12;
+    const nearOrInsideTunnel = tunnelRange && i >= tunnelRange[0] - 14 && i <= tunnelRange[1] + 14;
 
     if (!nearOrInsideTunnel && i % 5 === 0 && HY[i] < 1200) {
       const hash1 = ((i * 2654435761) >>> 0) / 4294967296;
@@ -300,7 +317,6 @@ export function drawMini() {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Borde negro exterior
   ctx.beginPath();
   for (let i = 0; i <= totalSegments; i += 4) {
     const [px, py] = mp(i);
@@ -310,7 +326,6 @@ export function drawMini() {
   ctx.strokeStyle = '#000';
   ctx.stroke();
 
-  // Trazado coloreado por dificultad de curva
   for (let i = 0; i < totalSegments; i += 4) {
     const curvature = Math.abs(segs[i]);
     const [x1, y1] = mp(i);
@@ -331,8 +346,8 @@ export function drawMini() {
   if (tunnelRange) {
     ctx.save();
     ctx.strokeStyle = '#00e5ff';
-    ctx.lineWidth = 6.5;
-    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 7;
+    ctx.globalAlpha = 0.65;
     ctx.beginPath();
     for (let i = tunnelRange[0]; i <= tunnelRange[1]; i += 4) {
       const [px, py] = mp(i);
@@ -342,7 +357,6 @@ export function drawMini() {
     ctx.restore();
   }
 
-  // Marca de puente elevado
   if (G.XO) {
     ctx.save();
     ctx.strokeStyle = '#ffd400';
@@ -360,14 +374,12 @@ export function drawMini() {
     ctx.restore();
   }
 
-  // Salidas al boxes en minimapa
   for (const sal of SALIDAS_BOXES) {
     const [sx, sy] = mp(sal.inicio + 12);
     ctx.fillStyle = '#ff9a1f';
     ctx.fillRect(sx - 2, sy - 2, 4, 4);
   }
 
-  // Línea de meta
   const [startX, startY] = mp(0);
   const [nextX, nextY] = mp(3);
   const startAngle = Math.atan2(nextY - startY, nextX - startX) + Math.PI / 2;
@@ -378,7 +390,6 @@ export function drawMini() {
   ctx.lineTo(startX + Math.cos(startAngle) * 4, startY + Math.sin(startAngle) * 4);
   ctx.stroke();
 
-  // Zonas DRS
   ctx.strokeStyle = '#00ff88';
   ctx.lineWidth = 1.3;
   DRSZ.forEach(zone => {

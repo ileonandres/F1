@@ -38,19 +38,28 @@ export const UPG = [
 ];
 
 export const UCOST = [250, 500, 900];
-export const NAMES = ['M. Duarte', 'L. Okafor', 'S. Lindqvist', 'R. Petrov', 'H. Nakamura', 'D. Costa', 'J. Moreau', 'A. Haddad', 'T. Brandt', 'E. Silva', 'K. Novak', 'P. Ortega', 'V. Laurent', 'N. Fischer', 'C. Mendes', 'I. Kovac', 'B. Andersen', 'Y. Sato', 'F. Rivera'];
+
+// 22 pilotos inspirados en nombres clásicos y modernos del automovilismo
+export const NAMES = [
+  'Kimi Antonelli', 'Max Verstappen', 'George Russell', 'Lewis Hamilton', 'Lando Norris',
+  'Charles Leclerc', 'Oscar Piastri', 'Igor Hadjar', 'Logan Lawson', 'Pierre Gasly',
+  'Alexander Lindblad', 'Fernando Colapinto', 'Oliver Bearman', 'Giovanbattista Bortoleto', 'Nico Hülkenberg',
+  'Carlos Sainz', 'Esteban Ocon', 'Fernando Alonso', 'Alex Albon', 'Lance Stroll',
+  'Valtteri Bottas', 'Sergio Pérez'
+];
+
 export const VIDA_MAXIMA_RIVAL = 100;
 export const COLORES_ESCUDERIAS = [
-  '#dc0000', // Ferrari (compañero)
-  '#1e3a8a', '#1e3a8a', // Red Bull
-  '#00d2be', '#b8c2cc', // Mercedes
-  '#ff8000', '#ff8000', // McLaren
-  '#006f62', '#006f62', // Aston Martin
-  '#0093cc', '#ff5aa5', // Alpine
-  '#005aff', '#005aff', // Williams
-  '#2b45d4', '#e8ecf2', // Racing Bulls
-  '#52e252', '#52e252', // Kick Sauber
-  '#d4d8de', '#9aa0a6'  // Haas
+  '#dc0000',
+  '#1e3a8a', '#1e3a8a',
+  '#00d2be', '#b8c2cc',
+  '#ff8000', '#ff8000',
+  '#006f62', '#006f62',
+  '#0093cc', '#ff5aa5',
+  '#005aff', '#005aff',
+  '#2b45d4', '#e8ecf2',
+  '#52e252', '#52e252',
+  '#d4d8de', '#9aa0a6'
 ];
 export const PTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
 export const SL = [3, 5, 8];
