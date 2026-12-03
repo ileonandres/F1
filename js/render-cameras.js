@@ -1202,7 +1202,35 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
       playerScale
     );
   }
-  void bridgeCenterInfo;
+
+  // Indicador de altura cuando el jugador está sobre el tramo elevado del puente
+  if (bridgeCenterInfo.hasBridge && bridgeCenterInfo.isOpenSpan) {
+    const curElev = trackGeometry.elevations[segBase % totalSegments] || 0;
+    const heightRatio = Math.max(0, Math.min(1, curElev / (track.bridgeHeight || 1)));
+
+    // Sombra del auto sobre el tablero del puente: círculo oscuro desplazado
+    const shadowOffsetX = 10 * heightRatio;
+    const shadowOffsetY = 14 * heightRatio;
+    ctx.save();
+    ctx.globalAlpha = 0.35 * heightRatio;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.ellipse(camScreenX + shadowOffsetX, camScreenY + shadowOffsetY, 10 * playerScale, 16 * playerScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Etiqueta de altura discreta en la esquina superior izquierda del auto
+    const altitudeMeters = Math.round(curElev / 100);
+    ctx.save();
+    ctx.font = 'bold 9px "Courier New"';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.fillRect(camScreenX - 18, camScreenY - 36, 36, 12);
+    ctx.fillStyle = '#fff';
+    ctx.fillText('+' + altitudeMeters + 'm', camScreenX, camScreenY - 27);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
 }
 
 export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDay, track, timeIndex, horizonY, groundElevation, lightGlowList) {
