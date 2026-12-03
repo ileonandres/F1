@@ -1,873 +1,837 @@
-import { W, H, segL, MAX, TURBO, LAPS, PIT_LEN, G, TIRES, NAMES, COLORES_ESCUDERIAS, VIDA_MAXIMA_RIVAL, PTS, SL, maxHp, wrapA, pop, radio, saveG } from './state.js';
-import { snd } from './audio.js';
-import { TRACKS, segs, BANK, ANG, DRSZ, HY, MX, MY, SALIDAS_BOXES, setTrack, inTunnel } from './tracks.js';
+import {
+  SEGMENT_LENGTH,
+  MAX_SPEED,
+  TURBO_SPEED,
+  RACE_LAPS,
+  PIT_LANE_LENGTH,
+  TIRE_COMPOUNDS,
+  DRIVER_NAMES
+} from './config.js';
+import { TRACKS } from './tracks.js';
+import { gameState, getMaxHp, wrapAngle, showPopup, sendRadio, saveProgress } from './state.js';
+import { trackGeometry, isInTunnel, getBridgeSegmentInfo } from './track-builder.js';
+import { soundEngine } from './audio.js';
+import {
+  PARTICLE_KIND,
+  emitSparks,
+  emitTireSmoke,
+  emitRainSpray,
+  emitWaterSplash,
+  emitNitroFlame,
+  updateParticles
+} from './particles.js';
+import { updateRival, damageRival, handleRearCollision, handleHeadOnCollision } from './rivals.js';
+import { finalizeRaceChampionship, finishQualifying } from './race-flow.js';
+import {
+  updateLaunchControl,
+  resolveLaunchStart,
+  updateTrackHazards,
+  updateEngineerMissions
+} from './gameplay-events.js';
 
-export const RV = () => 1 + (TRACKS[G.track].rv - 1) * 0.6;
-
-export function genItems() {
-  const a = [];
-  for (let i = 0; i < 20; i++) {
-    const r = Math.random();
-    a.push({ z: segL * (90 + Math.random() * (G.N - 220)), x: Math.random() * 1.5 - 0.75, t: r < 0.55 ? 0 : r < 0.8 ? 1 : 2, got: false });
-  }
-  return a;
+export function getTireTempFactor() {
+  const [minTemp, maxTemp] = gameState.activeTire.tempWindow;
+  const temp = gameState.race.tireTemp;
+  if (temp < minTemp) return 1 - 0.2 * Math.min(1, (minTemp - temp) / 30);
+  if (temp > maxTemp) return 1 - 0.25 * Math.min(1, (temp - maxTemp) / 30);
+  return 1;
 }
 
-export function spark(n, c) {
-  const s = G.s;
-  for (let i = 0; i < n; i++) {
-    s.sprk.push({ x: W / 2 + (Math.random() - 0.5) * 50, y: H - 26 + Math.random() * 10, vx: (Math.random() - 0.5) * (c ? 120 : 260), vy: -(c ? 30 : 60) - Math.random() * (c ? 70 : 180), t: 0.4 + Math.random() * 0.5, c: c || 0 });
-  }
+export function triggerSpinOut(spinDir) {
+  const race = gameState.race;
+  const armorFactor = 1 - 0.1 * gameState.upgrades.arm;
+
+  race.spinTimer = 1.7;
+  race.headingOffset = 0;
+  race.spinDir = spinDir;
+  race.spinLoops = race.speed > MAX_SPEED * 0.7 ? 2 : 1;
+  race.spinCooldown = 4;
+  race.oversteerTimer = 0;
+  race.hitFlash = 1;
+  race.hp -= (8 + 10 * race.speed / MAX_SPEED) * armorFactor;
+  race.tireWear = Math.min(1, race.tireWear + 0.08);
+
+  soundEngine.crash();
+  emitSparks(30);
+  race.banner = { timer: 2.5, text: '¡TROMPO!', color: '#ff6b5a' };
 }
 
-export function smoke(n) {
-  const s = G.s;
-  for (let i = 0; i < n; i++) {
-    s.sprk.push({ x: W / 2 + (Math.random() - 0.5) * 44, y: H - 24, vx: (Math.random() - 0.5) * 60, vy: -(15 + Math.random() * 30), t: 0.5 + Math.random() * 0.5, c: 3 });
-  }
-}
+function updateBridgeFall(dt) {
+  const race = gameState.race;
+  const track = TRACKS[gameState.trackIndex];
+  const trackLength = gameState.trackLength;
+  const armorFactor = 1 - 0.1 * gameState.upgrades.arm;
 
-export function spray(n) {
-  const s = G.s;
-  for (let i = 0; i < n; i++) {
-    s.sprk.push({ x: W / 2 + (Math.random() < 0.5 ? -1 : 1) * (18 + Math.random() * 26), y: H - 24 + Math.random() * 8, vx: (Math.random() - 0.5) * 90, vy: -(40 + Math.random() * 90), t: 0.35 + Math.random() * 0.35, c: 2 });
-  }
-}
+  race.fallTimer -= dt;
+  race.fallVelY += 26000 * dt;
+  race.fallZ = Math.max(0, race.fallZ - race.fallVelY * dt);
+  race.pos += race.speed * Math.cos(race.headingOffset) * dt * 0.65;
+  race.playerX += (race.playerX >= 0 ? 1 : -1) * dt * 0.4;
+  race.spinAngle += (race.playerX >= 0 ? 1 : -1) * 7 * dt;
+  race.totalTime += dt;
+  race.lapTime += dt;
 
-export function emitirSalpicaduraAgua(intensidad) {
-  const s = G.s;
-  const cantidad = Math.min(14, Math.max(3, Math.round(intensidad * 10)));
-  for (let i = 0; i < cantidad; i++) {
-    const lado = i % 2 === 0 ? -1 : 1;
-    s.sprk.push({
-      x: W / 2 + lado * (22 + Math.random() * 45),
-      y: H - 24 + (Math.random() - 0.5) * 10,
-      vx: lado * (70 + Math.random() * 150) * intensidad,
-      vy: -(90 + Math.random() * 190) * intensidad,
-      t: 0.45 + Math.random() * 0.45,
-      c: 4
-    });
-  }
-}
-
-export function tireF() {
-  const w = G.tire.tw, T = G.s.tmp;
-  return T < w[0] ? 1 - 0.2 * Math.min(1, (w[0] - T) / 30) : T > w[1] ? 1 - 0.25 * Math.min(1, (T - w[1]) / 30) : 1;
-}
-
-export function rs(o, tp) {
-  const s = G.s, N = G.N, L = G.L;
-  const tire = TIRES[o.ti ?? 3];
-  const wear = o.wear || 0;
-  const tSpd = s.rain ? tire.wsp : tire.sp;
-  const tGrip = (s.rain ? tire.wgr : tire.gr) * (1 - 0.35 * Math.pow(wear, 1.5));
-  const wPen = 1 - 0.18 * wear * wear;
-  const rainPen = s.wet > 0.25 ? (o.ti === 5 ? 0.96 : 0.78 + 0.18 * tire.wgr) : 1;
-  const curv = Math.min(5, Math.abs(segs[Math.floor((((o.t % L) + L) % L) / segL) % N] || 0));
-  const cornerF = Math.max(0.45, 1 - (0.045 / Math.max(0.42, tGrip)) * curv);
-  const vidaActual = o.hp ?? VIDA_MAXIMA_RIVAL;
-  const factorDano = vidaActual < 40 ? 0.86 + 0.14 * (vidaActual / 40) : 1;
-  let v = o.v * RV() * tSpd * wPen * rainPen * factorDano * 1.06 * cornerF;
-  if (s.sc > 0) {
-    const d = o.tg === undefined ? 0 : (o.tg - o.t) / (20 * segL);
-    v = Math.min(MAX * 0.72, MAX * 0.4 * (1 + Math.max(-0.35, Math.min(0.9, d))));
-    if (o.t < tp) {
-      const gp = (tp - o.t) / segL;
-      v = Math.min(v, Math.max(0, s.v) * Math.min(1.5, Math.max(0.3, (gp - 2) / 6)));
-    }
-  }
-  return v;
-}
-
-export function rstep(o, tp, dt) {
-  const s = G.s, N = G.N, L = G.L;
-  if (o.pitT > 0) {
-    o.pitT -= dt;
-    o.cv = 0;
-    if (o.pitT <= 0) {
-      o.pitT = 0;
-      o.wear = 0;
-      o.hp = Math.min(VIDA_MAXIMA_RIVAL, (o.hp ?? VIDA_MAXIMA_RIVAL) + 40);
-      o.ti = s.rain ? 5 : (2 + Math.floor(Math.random() * 2));
-    }
-    return;
-  }
-  if (o.slow > 0) o.slow -= dt;
-  const tv = rs(o, tp) * (o.slow > 0 ? 0.6 : 1);
-  if (o.cv === undefined) o.cv = tv;
-  o.cv += Math.max(-MAX * 1.2 * dt, Math.min(MAX / 3.9 * (o.acc || 1) * dt, tv - o.cv));
-  o.t += o.cv * dt;
-
-  if (!s.q) {
-    const tire = TIRES[o.ti ?? 3];
-    const segIdx = Math.floor((((o.t % L) + L) % L) / segL) % N;
-    const curv = Math.abs(segs[segIdx] || 0);
-    const sp = Math.abs(o.cv || 0) / MAX;
-    o.wear = Math.min(1, (o.wear || 0) + (s.rain ? tire.ww : tire.w) * (1 + 0.35 * curv) * Math.max(0.2, sp) * dt);
-
-    if (!(s.sc > 0) && segIdx >= G.PIT_IN && segIdx <= G.PIT_IN + 35 && !o.pitCD) {
-      const vidaActual = o.hp ?? VIDA_MAXIMA_RIVAL;
-      const needPit = o.wear > 0.72 || vidaActual < 35 || (s.rain && o.ti !== 5 && Math.random() < 0.7) || (!s.rain && s.wet < 0.25 && o.ti === 5 && Math.random() < 0.75);
-      if (needPit) {
-        o.pitT = 2.6 + Math.random() * 1.1;
-        o.pitCD = 15;
-        o.cv = 0;
-        o.x = 1.25;
-      }
-    }
-    if (o.pitCD > 0) o.pitCD -= dt;
-  }
-}
-
-export function startSpin(d) {
-  const s = G.s;
-  s.spinT = 1.7;
-  s.hd = 0;
-  s.spinD = d;
-  s.spinN = s.v > MAX * 0.7 ? 2 : 1;
-  s.spCD = 4;
-  s.ovT = 0;
-  s.hit = 1;
-  s.hp -= (8 + 10 * s.v / MAX) * (1 - 0.1 * G.U.arm);
-  s.wear = Math.min(1, s.wear + 0.08);
-  snd.crash();
-  spark(30);
-  s.ban = { t: 2.5, txt: '¡TROMPO!', c: '#ff6b5a' };
-}
-
-export function danarRival(rival, cantidadDano) {
-  if (!rival || rival.out) return;
-  const vidaRestante = Math.max(0, (rival.hp ?? VIDA_MAXIMA_RIVAL) - cantidadDano);
-  rival.hp = vidaRestante;
-  if (vidaRestante <= 0) {
-    rival.out = true;
-    rival.t = -1e9;
-    const indiceRival = G.s.cars.indexOf(rival);
-    const nombrePiloto = NAMES[indiceRival] || 'Un rival';
-    pop(nombrePiloto + ' abandonó por daños', '#ff9d5c');
-    radio(nombrePiloto + ' fuera de carrera por choque');
-  }
-}
-
-export function crashRear(o) {
-  const s = G.s;
-  s.hit = 1;
-  snd.crash();
-  spark(16);
-  s.hp -= (3 + 14 * Math.max(0, ((o.cv || 0) - Math.abs(s.v)) / MAX)) * (1 - 0.1 * G.U.arm);
-  danarRival(o, 14 + 24 * Math.max(0, ((o.cv || 0) - Math.abs(s.v)) / MAX));
-  s.px += (s.px >= o.x ? 1 : -1) * 0.2;
-  o.cv *= 0.45;
-  o.slow = 2.5;
-  o.x += (o.x >= s.px ? 1 : -1) * 0.2;
-  if (!o.out) pop(NAMES[s.cars.indexOf(o)] + ' te chocó y se dañó', '#f99');
-}
-
-export function crashHead(o) {
-  const s = G.s;
-  o.cv *= 0.4;
-  o.slow = 2.5;
-  s.hit = 1;
-  snd.crash();
-  spark(30);
-  s.hp -= (10 + 24 * (Math.abs(s.v) + o.v) / MAX) * (1 - 0.1 * G.U.arm);
-  danarRival(o, 28 + 38 * (Math.abs(s.v) + o.v) / MAX);
-  s.v = 0;
-  s.px += (s.px >= o.x ? 1 : -1) * 0.4;
-}
-
-export function standRows() {
-  const r = [{ n: 'TÚ', p: G.ch.pl, me: 1 }];
-  NAMES.forEach((n, i) => r.push({ n, p: G.ch.rp[i] }));
-  return r.sort((a, b) => b.p - a.p || (a.me ? -1 : b.me ? 1 : 0));
-}
-
-export function endRace(tp, dnf) {
-  const s = G.s, ch = G.ch;
-  if (!ch || s.chDone) return;
-  s.chDone = true;
-  const rows = s.cars.map((o, i) => ({ id: i, p: o.t }));
-  rows.push({ id: -1, p: dnf ? -1e12 : tp });
-  rows.sort((a, b) => b.p - a.p);
-  let mine = 0;
-  rows.forEach((r, i) => {
-    const pt = PTS[i] || 0;
-    if (r.id < 0) {
-      mine = dnf ? 0 : pt;
-      ch.pl += mine;
+  if (race.fallZ <= 0 && !race.fallHit) {
+    race.fallHit = true;
+    if (track?.coastal) {
+      emitWaterSplash(1.6);
+      emitTireSmoke(8);
     } else {
-      ch.rp[r.id] += pt;
+      emitSparks(40);
+      emitTireSmoke(14);
     }
-  });
-  s.chPts = mine;
-  ch.round++;
-  if (ch.round >= ch.len) {
-    ch.fin = true;
-    const rk = standRows().findIndex(r => r.me) + 1;
-    ch.rank = rk;
-    const b = [1000, 600, 400][rk - 1] || 0;
-    if (b) {
-      G.cr += b;
-      saveG();
-    }
-    ch.bonus = b;
+    soundEngine.crash();
+    race.hp -= Math.max(35, 55 * armorFactor);
+  }
+
+  if (race.fallTimer <= 0) {
+    race.fallTimer = 0;
+    race.fallVelY = 0;
+    race.fallZ = 0;
+    race.fallHit = false;
+    race.spinAngle = 0;
+    race.speed *= 0.25;
+    race.playerX = Math.max(-0.7, Math.min(0.7, race.playerX * 0.3));
+    race.hitFlash = 1.4;
+    sendRadio('¡Caíste del puente! Vuelves a pista');
+  }
+
+  if (race.hp <= 0) {
+    race.hp = 0;
+    race.over = true;
+    race.dnf = true;
+    race.rewardCredits = 40;
+    gameState.credits += 40;
+    saveProgress();
+    finalizeRaceChampionship((race.lap - 1) * trackLength + race.pos, true);
+    soundEngine.crash();
   }
 }
 
-export function retirarEnBoxes() {
-  const s = G.s;
-  if (!s || s.over) return;
-  const tp = (s.lap - 1) * G.L + s.pos;
-  s.v = 0;
-  s.over = true;
-  s.dnf = true;
-  s.retired = true;
-  s.pay = 25;
-  G.cr += 25;
-  saveG();
-  G.menu = false;
-  G.pitMode = false;
-  endRace(tp, true);
-  snd.beep(320, 0.2, 'sawtooth', 0.14);
-}
+function updatePitStop(dt) {
+  const race = gameState.race;
+  const trackLength = gameState.trackLength;
 
-export function doQuali() {
-  G.qAsk = false;
-  G.s.q = true;
-  snd.go();
-}
+  race.pitMinigamePhase = (race.pitMinigamePhase || 0) + dt * 1.7;
+  if (race.pitHit && race.pitMinigamePhase < 0.25) race.pitHit = false;
 
-export function skipQuali() {
-  G.qAsk = false;
-  G.s.q = true;
-  G.s.lapT = 999;
-  qualiDone();
-}
-
-export function qualiDone() {
-  const s = G.s, L = G.L;
-  const rows = s.qCars.map((o, i) => {
-    const base = L / (o.v * RV() * (s.rain ? 0.92 : 1));
-    return { id: i, t: base + 2.5 + (Math.random() - 0.5) * 0.03 * base };
-  });
-  rows.push({ id: -1, t: s.lapT });
-  rows.sort((a, b) => a.t - b.t);
-  s.G = rows;
-  s.pPos = rows.findIndex(r => r.id < 0);
-  G.qScreen = true;
-  snd.fin();
-}
-
-export function startRace() {
-  const s = G.s, grp = s.G, pp = s.pPos;
-  s.cars = s.qCars;
-  grp.forEach((r, g) => {
-    if (r.id >= 0) {
-      const o = s.cars[r.id];
-      o.t = (pp - g) * 7 * segL;
-      o.x = g % 2 ? 0.45 : -0.45;
-      o.bx = o.x;
-      o.ph = r.id * 1.7;
-      o.cv = 0;
-      o.acc = 0.9 + Math.random() * 0.15;
-      o.wear = 0;
-      o.hp = VIDA_MAXIMA_RIVAL;
-      o.pitT = 0;
-      o.pitCD = 0;
-      o.ti = 1 + (r.id % 4);
+  const indicator = Math.abs(((race.pitMinigamePhase % 2) + 2) % 2 - 1);
+  if (race.pitHit && !race.pitJudged) {
+    race.pitJudged = true;
+    if (indicator > 0.38 && indicator < 0.62) {
+      race.pitStopTimer = Math.min(race.pitStopTimer, 0.5);
+      sendRadio('¡Parada perfecta!');
+    } else {
+      race.pitStopTimer += 0.8;
+      sendRadio('Mala parada: +0.8 s');
     }
-  });
-  const cdv = 3 + Math.random() * 0.8;
-  Object.assign(s, {
-    ch: undefined, camR: 1, flipT: 0, flipped: true, hd: 0, drs: false, cd: cdv, cd0: cdv, litPrev: 0,
-    sprk: [], q: false, pos: 0, v: 0, px: 0, lap: 1, lapT: 0, tt: 0, laps: [], wear: 0, hit: 0,
-    rot: 0, sv: 0, spinT: 0, spA: 0, spCD: 0, ovT: 0, nit: 50, slip: false, tmp: 72, pitT: 0,
-    //rf: {}, rad: { t: 0 }, items: genItems(), score: 0, fallT: 0, fallVy: 0, fallZ: 0
-    rf: {}, rad: { t: 0 }, items: genItems(), score: 0, fallT: 0, fallVy: 0, fallZ: 0, brokenRails: {}
-  });
-  G.qScreen = false;
-  G.qAsk = false;
-}
-
-export function init() {
-  G.race++;
-  G.SKY = null;
-  G.menu = true;
-  G.pitMode = false;
-  G.stage = 0;
-  G.stand = false;
-  G.qScreen = false;
-  G.qAsk = false;
-  if (G.ch) G.track = Math.min(G.ch.round, TRACKS.length - 1);
-  else if (G.forceT != null) G.track = G.forceT;
-  setTrack(G.track);
-  const R = false;
-  G.s = {
-    camR: 1, flipT: 0, flipTo: 1, flipped: true, drs: false, drsAv: false, drsReq: false, wr: 0, hd: 0,
-    sprk: [], cd: 0, tmp: 60, rf: {}, rad: { t: 0 }, spinT: 0, spinD: 1, spinN: 1, spA: 0, ovT: 0,
-    spCD: 0, ov: 0, q: false, scPlan: Math.random() < 0.55, scAt: 25 + Math.random() * 100, scDone: false,
-    sc: 0, scT: 0, nit: 50, items: genItems(), pop: { t: 0 }, slip: false, rot: 0, hp: maxHp(),
-    rain: R, wet: 0, sv: 0, skT: 2, ban: { t: 0 }, chg: G.race > 1 && Math.random() < 0.32,
-    chgT: 40 + Math.random() * 65, rainDone: false, r2: Math.random(), laps: [], pit: false, pitT: 0, wear: 0,
-    pos: 0, v: 0, px: 0, tt: 0, lap: 1, lapT: 0, score: 0, hit: 0, over: false, flash: 0, place: 20,
-    fallT: 0, fallVy: 0, fallZ: 0, brokenRails: {}, cars: []
-  };
-  for (let i = 0; i < 22; i++) {
-    G.s.cars.push({
-      t: segL * (10 + i * 7),
-      x: i % 2 ? 0.45 : -0.45,
-      v: MAX * (0.6 + Math.random() * 0.16),
-      col: COLORES_ESCUDERIAS[i % COLORES_ESCUDERIAS.length],
-      ti: 1 + (i % 4),
-      wear: 0,
-      hp: VIDA_MAXIMA_RIVAL,
-      pitT: 0,
-      pitCD: 0
-    });
   }
+
+  race.pitStopTimer -= dt;
+  if (race.pitStopTimer <= 0) soundEngine.go();
+
+  race.totalTime += dt;
+  race.lapTime += dt;
+  const totalProgress = (race.lap - 1) * trackLength + race.pos;
+  for (const rival of race.cars) updateRival(rival, totalProgress, dt);
+  race.speed = 0;
 }
 
-export function step(dt) {
-  const s = G.s, k = G.k, N = G.N, L = G.L, PIT_IN = G.PIT_IN, tire = G.tire, U = G.U;
-  if (s.over || G.menu || G.qScreen || G.qAsk || G.paused) return;
+export function stepSimulation(dt) {
+  const race = gameState.race;
+  const keys = gameState.keys;
+  const totalSegments = gameState.totalSegments;
+  const trackLength = gameState.trackLength;
+  const pitEntry = gameState.pitEntrySegment;
+  const tire = gameState.activeTire;
+  const upgrades = gameState.upgrades;
+  const track = TRACKS[gameState.trackIndex];
 
-  if (s.cd > 0) {
-    s.cd -= dt;
-    const lit = Math.min(5, Math.floor((s.cd0 - s.cd) / 0.5));
-    if (lit > (s.litPrev || 0)) {
-      s.litPrev = lit;
-      snd.beep(600, 0.08, 'square', 0.12);
+  if (race.over || gameState.inMenu || gameState.showingQualiGrid || gameState.askingQuali || gameState.paused) {
+    return;
+  }
+
+  // 1. Semáforo de salida + Launch Control
+  if (race.countdown > 0) {
+    race.countdown -= dt;
+    updateLaunchControl(dt);
+
+    const litLights = Math.min(5, Math.floor((race.countdownDuration - race.countdown) / 0.5));
+    if (litLights > (race.litLightsPrev || 0)) {
+      race.litLightsPrev = litLights;
+      soundEngine.beep(600, 0.08, 'square', 0.12);
     }
-    if (s.cd <= 0) {
-      s.cd = 0;
-      snd.go();
+    if (race.countdown <= 0) {
+      race.countdown = 0;
+      soundEngine.go();
+      resolveLaunchStart();
     }
     return;
   }
 
-  // Física de caída si te sales del puente elevado
-  if (s.fallT > 0) {
-    s.fallT -= dt;
-    s.fallVy += 26000 * dt;
-    s.fallZ = Math.max(0, s.fallZ - s.fallVy * dt);
-    s.pos += s.v * Math.cos(s.hd) * dt * 0.65;
-    s.px += (s.px >= 0 ? 1 : -1) * dt * 0.4;
-    s.spA += (s.px >= 0 ? 1 : -1) * 7 * dt;
-    s.tt += dt;
-    s.lapT += dt;
-    if (s.fallZ <= 0 && !s.fallHit) {
-      s.fallHit = true;
-      snd.crash();
-      spark(40);
-      smoke(14);
-      s.hp -= Math.max(35, 55 * (1 - 0.1 * U.arm));
-    }
-    if (s.fallT <= 0) {
-      s.fallT = 0;
-      s.fallVy = 0;
-      s.fallZ = 0;
-      s.fallHit = false;
-      s.spA = 0;
-      s.v *= 0.25;
-      s.px = Math.max(-0.7, Math.min(0.7, s.px * 0.3));
-      s.hit = 1.4;
-      radio('¡Caíste del puente! Vuelves a pista');
-    }
-    if (s.hp <= 0) {
-      s.hp = 0;
-      s.over = true;
-      s.dnf = true;
-      s.pay = 40;
-      G.cr += 40;
-      saveG();
-      endRace((s.lap - 1) * L + s.pos, true);
-      snd.crash();
-    }
+  // 2. Caída desde puente elevado
+  if (race.fallTimer > 0) {
+    updateBridgeFall(dt);
     return;
   }
 
-  if (s.pitT > 0) {
-    s.pm = (s.pm || 0) + dt * 1.7;
-    if (s.pitHit && s.pm < 0.25) s.pitHit = false;
-    const tri = Math.abs(((s.pm % 2) + 2) % 2 - 1);
-    if (s.pitHit && !s.pitJudged) {
-      s.pitJudged = true;
-      if (tri > 0.38 && tri < 0.62) {
-        s.pitT = Math.min(s.pitT, 0.5);
-        radio('¡Parada perfecta!');
-      } else {
-        s.pitT += 0.8;
-        radio('Mala parada: +0.8 s');
+  // 3. Parada en boxes
+  if (race.pitStopTimer > 0) {
+    updatePitStop(dt);
+    return;
+  }
+
+  // 4. Nitro / ERS y velocidad máxima
+  const wantsTurbo = keys[' '] || keys.tt;
+  const turboActive = wantsTurbo && race.nitro > 0;
+  const nitroRegen = race.inSlipstream ? 19 : 7;
+  race.nitro = Math.max(0, Math.min(100, race.nitro + (turboActive ? -28 : nitroRegen) * dt));
+  race.turboActive = turboActive;
+  if (turboActive && Math.random() < 0.75) emitNitroFlame(1);
+
+  const punctureCap = race.puncture ? 0.58 : 1;
+  let topSpeed =
+    (turboActive ? TURBO_SPEED : MAX_SPEED) *
+    (race.rain ? tire.wetSpeed : tire.drySpeed) *
+    (1 - 0.18 * race.tireWear * race.tireWear) *
+    (0.9 + 0.1 * getTireTempFactor()) *
+    (1 + 0.04 * upgrades.eng - 0.012 * upgrades.wing) *
+    (0.8 + 0.2 * Math.min(1, (race.hp / getMaxHp()) * 2)) *
+    (race.inSlipstream ? 1.07 : 1) *
+    (race.drsActive ? 1.12 : 1) *
+    punctureCap;
+
+  if (race.safetyCarTimer > 0) {
+    const tp0 = (race.lap - 1) * trackLength + race.pos;
+    let minGap = race.safetyCarAge >= 4 ? race.safetyCarPos - tp0 : 1e9;
+    for (const rival of race.cars) {
+      if (!rival.out) {
+        const dd = rival.trackPos - tp0;
+        if (dd > 0 && dd < minGap) minGap = dd;
       }
     }
-    s.pitT -= dt;
-    if (s.pitT <= 0) snd.go();
-    s.tt += dt;
-    s.lapT += dt;
-    const tq = (s.lap - 1) * L + s.pos;
-    for (const o of s.cars) rstep(o, tq, dt);
-    s.v = 0;
-    return;
+    const gapSegs = minGap / SEGMENT_LENGTH;
+    topSpeed = Math.min(
+      topSpeed,
+      race.safetyCarAge < 4
+        ? MAX_SPEED * 0.45
+        : MAX_SPEED * (0.388 + 0.34 * Math.max(0, Math.min(1, (gapSegs - 8) / 30)))
+    );
   }
 
-  const wantT = k[' '] || k.tt, turbo = wantT && s.nit > 0;
-  s.nit = Math.max(0, Math.min(100, s.nit + (turbo ? -28 : 7) * dt));
-  s.tb = turbo;
-  let top = (turbo ? TURBO : MAX) * (s.rain ? tire.wsp : tire.sp) * (1 - 0.18 * s.wear * s.wear) * (0.9 + 0.1 * tireF()) * (1 + 0.04 * U.eng - 0.012 * U.wing) * (0.8 + 0.2 * Math.min(1, s.hp / maxHp() * 2)) * (s.slip ? 1.07 : 1) * (s.drs ? 1.12 : 1);
+  // 5. Aceleración y frenado
+  const isSpinLocked = race.spinTimer > 0;
+  const accelerating = !isSpinLocked && (keys.arrowup || keys.w || keys.tl || keys.tr || keys.tt);
+  const braking = isSpinLocked || keys.arrowdown || keys.s;
 
-  if (s.sc > 0) {
-    const tp0 = (s.lap - 1) * L + s.pos;
-    let gm = s.scAge >= 4 ? s.scT - tp0 : 1e9;
-    for (const o of s.cars) {
-      if (!o.out) {
-        const dd = o.t - tp0;
-        if (dd > 0 && dd < gm) gm = dd;
-      }
-    }
-    const gs = gm / segL;
-    top = Math.min(top, s.scAge < 4 ? MAX * 0.45 : MAX * (0.388 + 0.34 * Math.max(0, Math.min(1, (gs - 8) / 30))));
-  }
+  const accelDelta = accelerating
+    ? (MAX_SPEED / 3.5) * (race.rain ? tire.wetSpeed : tire.drySpeed) * (1 + 0.08 * upgrades.eng)
+    : braking
+      ? (race.speed > 0 ? (-MAX_SPEED / 1.5) * (1 + 0.25 * upgrades.brk) : -MAX_SPEED / 3.5)
+      : (race.speed > 0 ? -MAX_SPEED / 6 : MAX_SPEED / 6);
 
-  const lock = s.spinT > 0, acc = !lock && (k.arrowup || k.w || k.tl || k.tr || k.tt), brk = lock || k.arrowdown || k.s;
-  s.v += (acc ? MAX / 3.5 * (s.rain ? tire.wsp : tire.sp) * (1 + 0.08 * U.eng) : brk ? (s.v > 0 ? -MAX / 1.5 * (1 + 0.25 * U.brk) : -MAX / 3.5) : (s.v > 0 ? -MAX / 6 : MAX / 6)) * dt;
+  race.speed += accelDelta * dt;
 
-  const segActual = Math.floor(s.pos / segL) % N;
-  const zi = (segActual - PIT_IN + N) % N, zin = zi < PIT_LEN, ramp = Math.min(1, zi / 110, (PIT_LEN - zi) / 30);
-  const lane = zin && s.camR > 0 && s.px > 0.97 + 0.18 * ramp && s.px < 1.05 + 1.03 * ramp;
-  let salidaActiva = null;
-  if (!s.q && s.camR > 0 && s.px > 1.02) {
-    for (const sal of SALIDAS_BOXES) {
-      const offSal = (segActual - sal.inicio + N) % N;
-      if (offSal >= 0 && offSal < sal.largo) {
-        salidaActiva = { sal, offSal };
+  // 6. Carril de boxes y salidas secundarias
+  const currentSeg = Math.floor(race.pos / SEGMENT_LENGTH) % totalSegments;
+  const pitOffset = (currentSeg - pitEntry + totalSegments) % totalSegments;
+  const inPitWindow = pitOffset < PIT_LANE_LENGTH;
+  const pitRamp = Math.min(1, pitOffset / 110, (PIT_LANE_LENGTH - pitOffset) / 30);
+  const insidePitLane =
+    inPitWindow &&
+    race.cameraDir > 0 &&
+    race.playerX > 0.97 + 0.18 * pitRamp &&
+    race.playerX < 1.05 + 1.03 * pitRamp;
+
+  let activeSecondaryExit = null;
+  if (!race.isQualifying && race.cameraDir > 0 && race.playerX > 1.02) {
+    for (const exit of trackGeometry.pitExits) {
+      const exitOff = (currentSeg - exit.start + totalSegments) % totalSegments;
+      if (exitOff >= 0 && exitOff < exit.length) {
+        activeSecondaryExit = { exit, exitOff };
         break;
       }
     }
   }
-  if (!zin) s.pitDone = false;
-  if (!zin || s.px < 1.05) s.inPit = false;
-  else if (lane) s.inPit = true;
 
-  if (s.inPit || salidaActiva) {
-    if (s.v > MAX * 0.35) s.v -= MAX * 1.4 * dt;
-  } else if (Math.abs(s.px) > 1 && s.v > MAX / 4) {
-    s.v -= MAX * 0.7 * (1 - 0.15 * U.sus) * dt;
+  if (!inPitWindow) race.pitDone = false;
+  if (!inPitWindow || race.playerX < 1.05) race.inPit = false;
+  else if (insidePitLane) race.inPit = true;
+
+  if (race.inPit || activeSecondaryExit) {
+    if (race.speed > MAX_SPEED * 0.35) race.speed -= MAX_SPEED * 1.4 * dt;
+  } else if (Math.abs(race.playerX) > 1 && race.speed > MAX_SPEED / 4) {
+    race.speed -= MAX_SPEED * 0.7 * (1 - 0.15 * upgrades.sus) * dt;
   }
 
-  if (s.v > top) s.v -= MAX * 0.4 * dt;
-  if (brk && !lock && s.v <= 60) s.stopT = (s.stopT || 0) + dt;
-  else if (!brk || s.v > 200) s.stopT = 0;
-  s.v = Math.max((s.stopT > 0.35 || s.v < -1) ? -MAX * 0.2 : 0, s.v);
-  if (lock && s.v < 0) s.v = 0;
+  if (race.speed > topSpeed) race.speed -= MAX_SPEED * 0.4 * dt;
+  if (braking && !isSpinLocked && race.speed <= 60) race.stopHoldTime = (race.stopHoldTime || 0) + dt;
+  else if (!braking || race.speed > 200) race.stopHoldTime = 0;
 
-  const sp = Math.abs(s.v) / MAX, off = Math.abs(s.px) > 1, mv = Math.min(1, Math.abs(s.v) / 1500);
-  const dxp = dt * 2 * Math.max(sp, off ? 0.42 : 0) * mv, cur = segs[Math.floor(s.pos / segL) % N];
-  const tf = tireF(), mvw = Math.min(1, Math.abs(s.v) / 1500);
-  const wF = 2.2 * mvw * (0.12 * sp + 0.2 * Math.min(6, s.ov) + (brk && !lock && sp > 0.15 ? sp * sp : 0) + (acc ? (sp < 0.35 ? 0.25 * (1 - sp / 0.35) : 0.08 * sp) : 0) + Math.abs(Math.sin(s.hd)) * 1.6 * sp + ((k.shift || k.z || k.hb) && !lock ? 0.6 * sp : 0) + (lock ? sp : 0) + (off ? 0.25 * sp : 0) + (s.tb ? 0.15 : 0));
-  s.wr = (s.wr || 0) + (wF - (s.wr || 0)) * Math.min(1, dt * 2);
-  s.wear = Math.min(1, s.wear + (s.rain ? tire.ww : tire.w) * (1 - 0.1 * U.sus) * (1 + Math.max(0, s.tmp - tire.tw[1]) / 25) * dt * wF);
-  const gr = (s.rain ? tire.wgr : tire.gr) * (1 - 0.35 * Math.pow(s.wear, 1.5)) * (1 + 0.07 * U.wing) * tf;
+  race.speed = Math.max((race.stopHoldTime > 0.35 || race.speed < -1) ? -MAX_SPEED * 0.2 : 0, race.speed);
+  if (isSpinLocked && race.speed < 0) race.speed = 0;
 
-  const trackActual = TRACKS[G.track];
-  const banking = (typeof BANK !== 'undefined' && BANK[segActual]) ? BANK[segActual] : 0;
+  // 7. Desgaste, temperatura y agarre de neumáticos
+  const speedRatio = Math.abs(race.speed) / MAX_SPEED;
+  const isOffTrack = Math.abs(race.playerX) > 1;
+  const moveFactor = Math.min(1, Math.abs(race.speed) / 1500);
+  const lateralStep = dt * 2 * Math.max(speedRatio, isOffTrack ? 0.42 : 0) * moveFactor;
+  const curvature = trackGeometry.curvatures[currentSeg];
+  const tempFactor = getTireTempFactor();
 
-  // El peralte ayuda a sostener el auto en curvas inclinadas
-  const apoyoPeralte = 1 + Math.abs(banking) * 0.35;
-  const efectoGravedadCurva = 0;
+  const wearIntensity =
+    2.2 *
+    moveFactor *
+    (0.12 * speedRatio +
+      0.2 * Math.min(6, race.oversteer) +
+      (braking && !isSpinLocked && speedRatio > 0.15 ? speedRatio * speedRatio : 0) +
+      (accelerating ? (speedRatio < 0.35 ? 0.25 * (1 - speedRatio / 0.35) : 0.08 * speedRatio) : 0) +
+      Math.abs(Math.sin(race.headingOffset)) * 1.6 * speedRatio +
+      ((keys.shift || keys.z || keys.hb) && !isSpinLocked ? 0.6 * speedRatio : 0) +
+      (isSpinLocked ? speedRatio : 0) +
+      (isOffTrack ? 0.25 * speedRatio : 0) +
+      (race.turboActive ? 0.15 : 0));
 
-  // En pistas costeras, entrar al agua moja, frena y levanta salpicaduras
-  const enAgua = Boolean(trackActual?.costa && !inTunnel(segActual) && Math.abs(s.px) > 1.75);
-  if (enAgua) {
-    s.wet = Math.min(1, s.wet + dt * 1.4);
-    s.soakedT = 3.0;
-    if (Math.abs(s.v) > 250) {
-      s.v -= MAX * 1.25 * dt;
-      if (Math.random() < 0.85) emitirSalpicaduraAgua(Math.min(1.5, 0.5 + sp));
-      if (!s.waterWarnT || s.waterWarnT <= 0) {
-        s.waterWarnT = 4.0;
-        radio('¡Cuidado con el agua! Te moja y te frena');
+  race.wearRateAvg = (race.wearRateAvg || 0) + (wearIntensity - (race.wearRateAvg || 0)) * Math.min(1, dt * 2);
+  race.tireWear = Math.min(
+    1,
+    race.tireWear +
+      (race.rain ? tire.wetWearRate : tire.dryWearRate) *
+        (1 - 0.1 * upgrades.sus) *
+        (1 + Math.max(0, race.tireTemp - tire.tempWindow[1]) / 25) *
+        dt *
+        wearIntensity
+  );
+
+  if (race.tireWear >= 0.98 && !race.puncture && !race.isQualifying) {
+    race.puncture = true;
+    race.banner = { timer: 3.2, text: '¡PINCHAZO!', sub: 'Velocidad limitada · entra a boxes', color: '#ff3b30' };
+    sendRadio('¡Neumático pinchado! Entra a boxes ahora');
+    soundEngine.warn();
+  }
+
+  const grip =
+    (race.rain ? tire.wetGrip : tire.dryGrip) *
+    (1 - 0.35 * Math.pow(race.tireWear, 1.5)) *
+    (1 + 0.07 * upgrades.wing) *
+    tempFactor *
+    (race.puncture ? 0.72 : 1);
+
+  const banking = trackGeometry.banking[currentSeg] || 0;
+  const bankingSupport = 1 + Math.abs(banking) * 0.35;
+
+  // 8. Agua costera (moja y frena el auto)
+  const inCoastalWater = Boolean(track?.coastal && !isInTunnel(currentSeg) && Math.abs(race.playerX) > 1.75);
+  if (inCoastalWater) {
+    race.wetness = Math.min(1, race.wetness + dt * 1.4);
+    race.soakedTimer = 3.0;
+    if (Math.abs(race.speed) > 250) {
+      race.speed -= MAX_SPEED * 1.25 * dt;
+      if (Math.random() < 0.85) emitWaterSplash(Math.min(1.5, 0.5 + speedRatio));
+      if (!race.waterWarnTimer || race.waterWarnTimer <= 0) {
+        race.waterWarnTimer = 4.0;
+        sendRadio('¡Cuidado con el agua! Te moja y te frena');
       }
     }
   }
-  if (s.waterWarnT > 0) s.waterWarnT -= dt;
-  if (s.soakedT > 0) {
-    s.soakedT -= dt;
-    s.wet = Math.max(s.wet, s.rain ? 1 : 0.65);
+  if (race.waterWarnTimer > 0) race.waterWarnTimer -= dt;
+  if (race.soakedTimer > 0) {
+    race.soakedTimer -= dt;
+    race.wetness = Math.max(race.wetness, race.rain ? 1 : 0.65);
   }
 
-  const dir = lock ? 0 : ((k.arrowright || k.d || k.tr) ? 1 : 0) - ((k.arrowleft || k.a || k.tl) ? 1 : 0);
-  const cmR = s.camR, cBase = cmR < 0 ? Math.PI : 0, hr0 = wrapA(s.hd - cBase);
-  const hb = !lock && (k.shift || k.z || k.hb), free = !lock && (hb || Math.abs(hr0) > 0.9);
-  let hr = hr0;
-  if (free) {
-    hr += dir * (0.9 + 1.7 * Math.min(1, sp * 2.5)) * dt;
-    if (hb && sp > 0.2) s.v *= 1 - 0.3 * dt;
+  // 9. Dirección, freno de mano y cámara libre
+  const steerInput = isSpinLocked
+    ? 0
+    : ((keys.arrowright || keys.d || keys.tr) ? 1 : 0) - ((keys.arrowleft || keys.a || keys.tl) ? 1 : 0);
+
+  const camDir = race.cameraDir;
+  const camBaseAngle = camDir < 0 ? Math.PI : 0;
+  const relHeading0 = wrapAngle(race.headingOffset - camBaseAngle);
+  const handbrake = !isSpinLocked && (keys.shift || keys.z || keys.hb);
+  const freeSteering = !isSpinLocked && (handbrake || Math.abs(relHeading0) > 0.9);
+
+  let relHeading = relHeading0;
+  if (freeSteering) {
+    relHeading += steerInput * (0.9 + 1.7 * Math.min(1, speedRatio * 2.5)) * dt;
+    if (handbrake && speedRatio > 0.2) race.speed *= 1 - 0.3 * dt;
   } else {
-    hr *= Math.max(0, 1 - 5 * dt);
+    relHeading *= Math.max(0, 1 - 5 * dt);
   }
-  s.hd = wrapA(hr + cBase);
+  race.headingOffset = wrapAngle(relHeading + camBaseAngle);
 
-  const ti3 = Math.floor(s.pos / segL) % N, tj = (ti3 + 1) % N, phC = Math.atan2(MY[tj] - MY[ti3], MX[tj] - MX[ti3]) + s.hd;
-  if (s.ch === undefined) s.ch = phC;
-  s.ch += wrapA(phC - s.ch) * Math.min(1, dt * 3.5);
+  const nextSeg = (currentSeg + 1) % totalSegments;
+  const targetCamHeading =
+    Math.atan2(
+      trackGeometry.centerY[nextSeg] - trackGeometry.centerY[currentSeg],
+      trackGeometry.centerX[nextSeg] - trackGeometry.centerX[currentSeg]
+    ) + race.headingOffset;
 
-  if (s.flipT > 0) {
-    s.flipT -= dt;
-    G.bg += 960 * dt / 0.5;
-    if (!s.flipped && s.flipT <= 0.25) {
-      s.camR = s.flipTo;
-      s.flipped = true;
+  if (race.camHeading === undefined) race.camHeading = targetCamHeading;
+  race.camHeading += wrapAngle(targetCamHeading - race.camHeading) * Math.min(1, dt * 3.5);
+
+  if (race.flipTimer > 0) {
+    race.flipTimer -= dt;
+    gameState.bgScroll += (960 * dt) / 0.5;
+    if (!race.flipped && race.flipTimer <= 0.25) {
+      race.cameraDir = race.flipTarget;
+      race.flipped = true;
     }
-  } else if (!lock && ((cmR > 0 && Math.abs(wrapA(s.hd)) > 2.0) || (cmR < 0 && Math.abs(wrapA(s.hd)) < 1.1))) {
-    s.flipT = 0.5;
-    s.flipTo = -cmR;
-    s.flipped = false;
+  } else if (
+    !isSpinLocked &&
+    ((camDir > 0 && Math.abs(wrapAngle(race.headingOffset)) > 2.0) ||
+      (camDir < 0 && Math.abs(wrapAngle(race.headingOffset)) < 1.1))
+  ) {
+    race.flipTimer = 0.5;
+    race.flipTarget = -camDir;
+    race.flipped = false;
   }
 
-  s.px += (free ? 0 : cmR * dir * dxp * 1.2 * (0.7 + 0.3 * gr) * (off ? 1.7 : 1)) - (dxp * sp * cur * 0.25 / (gr * apoyoPeralte)) - efectoGravedadCurva + s.v * Math.sin(s.hd) * dt / 2000 + (lock ? s.spinD * 0.45 * sp * dt : 0);
-  s.px = Math.max(-2.2, Math.min(2.2, s.px));
+  const punctureWobble = race.puncture ? Math.sin(race.totalTime * 16) * 0.22 * speedRatio * dt : 0;
+  race.playerX +=
+    (freeSteering ? 0 : camDir * steerInput * lateralStep * 1.2 * (0.7 + 0.3 * grip) * (isOffTrack ? 1.7 : 1)) -
+    (lateralStep * speedRatio * curvature * 0.25) / (grip * bankingSupport) +
+    (race.speed * Math.sin(race.headingOffset) * dt) / 2000 +
+    (isSpinLocked ? race.spinDir * 0.45 * speedRatio * dt : 0) +
+    punctureWobble;
+  race.playerX = Math.max(-2.2, Math.min(2.2, race.playerX));
 
-  // Verificar si el auto se sale del puente elevado (altura > 1100 y fuera de los bordes de la calzada)
-  const curIdx = Math.floor(s.pos / segL) % N;
-  const curH = HY[curIdx] || 0;
-  let onBridgeSeg = false;
-  if (G.XO && TRACKS[G.track].bridge && curH > 220) {
-    const dHi = ((curIdx - G.XO.hi) % N + N) % N;
-    const distHi = dHi > N / 2 ? dHi - N : dHi;
-    if (Math.abs(distHi) <= 170) onBridgeSeg = true;
-  }
-  if (onBridgeSeg && Math.abs(s.px) > 1.18) {
-    const side = s.px < 0 ? 'left' : 'right';
-    if (!s.brokenRails) s.brokenRails = {};
+  // 10. Barandas rompibles y caída del puente (cualquier puente: Pista 11, Pista 17, Pista 18)
+  const bridgeInfo = getBridgeSegmentInfo(currentSeg, track);
+  const curElevation = trackGeometry.elevations[currentSeg] || 0;
+  if (bridgeInfo.isOpenSpan && curElevation > 220 && Math.abs(race.playerX) > 1.18) {
+    const side = race.playerX < 0 ? 'left' : 'right';
+    if (!race.brokenRails) race.brokenRails = {};
     for (let offset = -5; offset <= 7; offset++) {
-      const segIdx = ((curIdx + offset) % N + N) % N;
-      if (!s.brokenRails[segIdx]) s.brokenRails[segIdx] = {};
-      s.brokenRails[segIdx][side] = true;
+      const segIdx = ((currentSeg + offset) % totalSegments + totalSegments) % totalSegments;
+      if (!race.brokenRails[segIdx]) race.brokenRails[segIdx] = {};
+      race.brokenRails[segIdx][side] = true;
     }
-    snd.crash();
-    spark(38);
-    s.hp -= 12 * (1 - 0.1 * U.arm);
-    s.fallT = 1.35;
-    s.fallVy = 0;
-    s.fallZ = curH;
-    s.fallHit = false;
-    s.ban = { t: 2.2, txt: '¡CAÍDA DEL PUENTE!', c: '#ff3b30' };
-    snd.warn();
+    soundEngine.crash();
+    emitSparks(38);
+    race.hp -= 12 * (1 - 0.1 * upgrades.arm);
+    race.fallTimer = 1.35;
+    race.fallVelY = 0;
+    race.fallZ = curElevation;
+    race.fallHit = false;
+    race.banner = { timer: 2.2, text: '¡CAÍDA DEL PUENTE!', color: '#ff3b30' };
+    soundEngine.warn();
     return;
   }
 
-  s.rot += (Math.max(-0.22, Math.min(0.22, dir * 0.12 + cmR * cur * 0.022 * sp + s.sv * 0.12)) - s.rot) * Math.min(1, dt * 8);
+  race.visualRoll +=
+    (Math.max(-0.22, Math.min(0.22, steerInput * 0.12 + camDir * curvature * 0.022 * speedRatio + race.slideVel * 0.12)) -
+      race.visualRoll) *
+    Math.min(1, dt * 8);
 
-  s.ov = Math.abs(cur) * sp * sp / gr + Math.abs(s.sv) * 2.5;
-  const ell = s.ov * 0.18 + Math.abs(Math.sin(s.hd)) * 0.8 + (brk ? 0.9 * sp : 0) + (acc ? 0.08 : 0);
-  const tss = (s.rain ? 20 : 32) + 26 + 66 * Math.min(1.5, ell + 0.32 * sp) - 22 * s.wet + (tire.n === 'LLUVIA' && !s.rain ? 18 : 0);
-  s.tmp += (tss - s.tmp) * Math.min(1, dt * 0.25);
-  s.spCD = Math.max(0, s.spCD - dt);
+  // 11. Sobreviraje, trompos y temperatura
+  race.oversteer = (Math.abs(curvature) * speedRatio * speedRatio) / grip + Math.abs(race.slideVel) * 2.5;
+  const thermalLoad =
+    race.oversteer * 0.18 +
+    Math.abs(Math.sin(race.headingOffset)) * 0.8 +
+    (braking ? 0.9 * speedRatio : 0) +
+    (accelerating ? 0.08 : 0);
+  const targetTireTemp =
+    (race.rain ? 20 : 32) +
+    26 +
+    66 * Math.min(1.5, thermalLoad + 0.32 * speedRatio) -
+    22 * race.wetness +
+    (tire.name === 'LLUVIA' && !race.rain ? 18 : 0);
 
-  if (lock) {
-    s.spinT -= dt;
-    const u = 1 - Math.max(0, s.spinT) / 1.7;
-    s.spA = s.spinD * 6.2832 * s.spinN * (1 - Math.pow(1 - u, 2));
+  race.tireTemp += (targetTireTemp - race.tireTemp) * Math.min(1, dt * 0.25);
+  race.spinCooldown = Math.max(0, race.spinCooldown - dt);
+
+  if (isSpinLocked) {
+    race.spinTimer -= dt;
+    const progress = 1 - Math.max(0, race.spinTimer) / 1.7;
+    race.spinAngle = race.spinDir * 6.2832 * race.spinLoops * (1 - Math.pow(1 - progress, 2));
   } else {
-    s.spA = 0;
-    if (s.ov > 4.6 && s.v > MAX * 0.35 && s.spCD <= 0 && Math.abs(s.hd) < 0.5) s.ovT += dt;
-    else s.ovT = Math.max(0, s.ovT - dt * 1.5);
-    if (s.ovT > 0.7) startSpin(cur >= 0 ? 1 : -1);
+    race.spinAngle = 0;
+    if (race.oversteer > 4.6 && race.speed > MAX_SPEED * 0.35 && race.spinCooldown <= 0 && Math.abs(race.headingOffset) < 0.5) {
+      race.oversteerTimer += dt;
+    } else {
+      race.oversteerTimer = Math.max(0, race.oversteerTimer - dt * 1.5);
+    }
+    if (race.oversteerTimer > 0.7) triggerSpinOut(curvature >= 0 ? 1 : -1);
   }
 
-  const d = (s.rain && tire.n !== 'LLUVIA') ? 1 - tire.wgr : 0;
-  if (d > 0 && sp > 0.3 && !s.inPit && (s.ov > 1.5 || (brk && sp > 0.5) || Math.abs(dir) > 0)) {
-    s.skT -= dt * (1 + Math.abs(cur) * 0.35 + (brk ? 1 : 0));
-    if (s.skT <= 0) {
-      s.skT = 1 + Math.random() * 1.6;
-      s.sv += (Math.random() < 0.5 ? -1 : 1) * (0.25 + d * 0.8) * (0.6 + Math.random() * 0.6);
+  const wetMismatch = race.rain && tire.name !== 'LLUVIA' ? 1 - tire.wetGrip : 0;
+  if (wetMismatch > 0 && speedRatio > 0.3 && !race.inPit && (race.oversteer > 1.5 || (braking && speedRatio > 0.5) || Math.abs(steerInput) > 0)) {
+    race.skidTimer -= dt * (1 + Math.abs(curvature) * 0.35 + (braking ? 1 : 0));
+    if (race.skidTimer <= 0) {
+      race.skidTimer = 1 + Math.random() * 1.6;
+      race.slideVel += (Math.random() < 0.5 ? -1 : 1) * (0.25 + wetMismatch * 0.8) * (0.6 + Math.random() * 0.6);
     }
   }
-  s.px += s.sv * dt;
-  s.px = Math.max(-2.2, Math.min(2.2, s.px));
-  s.sv *= Math.max(0, 1 - 3 * dt);
-  if (Math.abs(s.sv) > 0.12) s.v *= 1 - 0.25 * dt;
 
-  if (s.inPit && zi > PIT_LEN - 35) s.px += (0.9 - s.px) * Math.min(1, dt * 4);
-  if (salidaActiva && salidaActiva.offSal >= 18 && s.px > 1.12) {
-    s.pos = ((PIT_IN + 138) % N) * segL;
-    s.px = 1.45;
-    s.inPit = true;
-    s.pitDone = true;
-    s.v = 0;
-    G.menu = true;
-    G.pitMode = true;
-    snd.pit();
-    G.sel = TIRES.indexOf(tire);
-    radio('Entraste al box: cambia gomas o retira el auto');
+  race.playerX = Math.max(-2.2, Math.min(2.2, race.playerX + race.slideVel * dt));
+  race.slideVel *= Math.max(0, 1 - 3 * dt);
+  if (Math.abs(race.slideVel) > 0.12) race.speed *= 1 - 0.25 * dt;
+
+  // 12. Entrada automática a boxes
+  if (race.inPit && pitOffset > PIT_LANE_LENGTH - 35) {
+    race.playerX += (0.9 - race.playerX) * Math.min(1, dt * 4);
+  }
+  if (activeSecondaryExit && activeSecondaryExit.exitOff >= 18 && race.playerX > 1.12) {
+    race.pos = ((pitEntry + 138) % totalSegments) * SEGMENT_LENGTH;
+    race.playerX = 1.45;
+    race.inPit = true;
+    race.pitDone = true;
+    race.speed = 0;
+    gameState.inMenu = true;
+    gameState.inPitMenu = true;
+    soundEngine.pit();
+    gameState.selectedTireIdx = TIRE_COMPOUNDS.indexOf(tire);
+    sendRadio('Entraste al box: cambia gomas o retira el auto');
     return;
   }
-  if (s.inPit && !s.pitDone && zi >= 138 && zi <= 142 && !s.q) {
-    s.pitDone = true;
-    s.v = 0;
-    G.menu = true;
-    G.pitMode = true;
-    snd.pit();
-    G.sel = TIRES.indexOf(tire);
+  if (race.inPit && !race.pitDone && pitOffset >= 138 && pitOffset <= 142 && !race.isQualifying) {
+    race.pitDone = true;
+    race.speed = 0;
+    gameState.inMenu = true;
+    gameState.inPitMenu = true;
+    soundEngine.pit();
+    gameState.selectedTireIdx = TIRE_COMPOUNDS.indexOf(tire);
   }
 
-  G.bg -= ANG[Math.floor(s.pos / segL) % N] * (s.v * Math.cos(s.hd) * dt / segL) * 305.58;
-  if (Math.abs(s.v) > 300) {
-    const gi = Math.floor(s.pos / segL) % N;
-    const slope = Math.max(-0.12, Math.min(0.12, (HY[(gi + 1) % N] - HY[gi]) / segL));
-    s.v -= slope * (Math.cos(s.hd) >= 0 ? 1 : -1) * MAX * 0.95 * dt;
+  // 13. Avance longitudinal y pendiente
+  gameState.bgScroll -= trackGeometry.rawAngles[currentSeg] * ((race.speed * Math.cos(race.headingOffset) * dt) / SEGMENT_LENGTH) * 305.58;
+  if (Math.abs(race.speed) > 300) {
+    const slope = Math.max(-0.12, Math.min(0.12, (trackGeometry.elevations[nextSeg] - trackGeometry.elevations[currentSeg]) / SEGMENT_LENGTH));
+    race.speed -= slope * (Math.cos(race.headingOffset) >= 0 ? 1 : -1) * MAX_SPEED * 0.95 * dt;
   }
 
-  s.pos += s.v * Math.cos(s.hd) * dt;
-  if (s.v * Math.cos(s.hd) < 0 && s.pos < segL * 1.5) {
-    s.pos = segL * 1.5;
-    s.v = 0;
+  race.pos += race.speed * Math.cos(race.headingOffset) * dt;
+  if (race.speed * Math.cos(race.headingOffset) < 0 && race.pos < SEGMENT_LENGTH * 1.5) {
+    race.pos = SEGMENT_LENGTH * 1.5;
+    race.speed = 0;
   }
-  s.tt += dt;
-  s.lapT += dt;
-  s.score += s.v * dt / 1000;
-  s.hit = Math.max(0, s.hit - dt);
-  s.flash = Math.max(0, s.flash - dt);
 
-  if (s.pos >= L) {
-    if (s.q) {
-      qualiDone();
+  race.totalTime += dt;
+  race.lapTime += dt;
+  race.score += (race.speed * dt) / 1000;
+  race.hitFlash = Math.max(0, race.hitFlash - dt);
+  race.recordFlash = Math.max(0, race.recordFlash - dt);
+
+  // 14. Paso por meta / vueltas
+  if (race.pos >= trackLength) {
+    if (race.isQualifying) {
+      finishQualifying();
       return;
     }
-    s.pos -= L;
-    s.lap++;
-    s.laps.push(s.lapT);
-    snd.lap();
-    s.items.forEach(i => i.got = false);
-    if (G.best === null || s.lapT < G.best) {
-      G.best = s.lapT;
-      s.flash = 2.5;
-      try { localStorage.setItem('f1b' + G.track, G.best); } catch (e) {}
+    race.pos -= trackLength;
+    race.lap++;
+    race.lapTimes.push(race.lapTime);
+    soundEngine.lap();
+    race.items.forEach(item => { item.collected = false; });
+
+    if (gameState.bestLap === null || race.lapTime < gameState.bestLap) {
+      gameState.bestLap = race.lapTime;
+      race.recordFlash = 2.5;
+      try {
+        localStorage.setItem('f1b' + gameState.trackIndex, gameState.bestLap);
+      } catch (err) {}
     }
-    s.lapT = 0;
+    race.lapTime = 0;
   }
 
-  const tp = (s.lap - 1) * L + s.pos;
-  let ahead = 0, sl = false;
-  for (const o of s.cars) {
-    rstep(o, tp, dt);
-    if (o.bx !== undefined && !(o.pitT > 0)) {
-      const wx = o.bx + Math.sin(o.t / 5000 + o.ph) * 0.32 + (o.av || 0), dd = tp - o.t;
-      let tgt = 0;
-      if (dd > 0 && dd < 18 * segL && Math.abs(wx - s.px) < 0.55 && s.camR > 0) {
-        tgt = (wx >= s.px ? 1 : -1) * 0.7;
-        if (dd < 6 * segL && Math.abs(o.x - s.px) < 0.3) o.cv = Math.min(o.cv, Math.max(0, s.v) * 1.03);
+  // 15. Rivales, adelantamientos, rebufo y colisiones
+  const totalProgress = (race.lap - 1) * trackLength + race.pos;
+  let carsAhead = 0;
+  let slipstreamFound = false;
+
+  for (const rival of race.cars) {
+    updateRival(rival, totalProgress, dt);
+
+    if (rival.baseX !== undefined && !(rival.pitTimer > 0)) {
+      const weaveX = rival.baseX + Math.sin(rival.trackPos / 5000 + rival.weavePhase) * 0.32 + (rival.avoidOffset || 0);
+      const distBehindPlayer = totalProgress - rival.trackPos;
+      let targetAvoid = 0;
+      if (distBehindPlayer > 0 && distBehindPlayer < 18 * SEGMENT_LENGTH && Math.abs(weaveX - race.playerX) < 0.55 && race.cameraDir > 0) {
+        targetAvoid = (weaveX >= race.playerX ? 1 : -1) * 0.7;
+        if (distBehindPlayer < 6 * SEGMENT_LENGTH && Math.abs(rival.x - race.playerX) < 0.3) {
+          rival.currentSpeed = Math.min(rival.currentSpeed, Math.max(0, race.speed) * 1.03);
+        }
       }
-      o.av = (o.av || 0) + (tgt - (o.av || 0)) * Math.min(1, dt * 3);
-      o.x = Math.max(-0.92, Math.min(0.92, o.bx + Math.sin(o.t / 5000 + o.ph) * 0.32 + o.av));
+      rival.avoidOffset = (rival.avoidOffset || 0) + (targetAvoid - (rival.avoidOffset || 0)) * Math.min(1, dt * 3);
+      rival.x = Math.max(-0.92, Math.min(0.92, rival.baseX + Math.sin(rival.trackPos / 5000 + rival.weavePhase) * 0.32 + rival.avoidOffset));
     }
-    const diff = o.t - tp, pd0 = o.pd;
-    if (o.pd !== undefined && !s.q && !s.sc) {
-      if (o.pd > 0 && diff <= 0 && diff > -6 * segL) pop('Pasaste a ' + NAMES[s.cars.indexOf(o)] + '!', '#9f9');
-      else if (o.pd <= 0 && diff > 0 && diff < 6 * segL) pop(NAMES[s.cars.indexOf(o)] + ' te pasa', '#f99');
+
+    const gap = rival.trackPos - totalProgress;
+    const prevGap = rival.prevGap;
+    if (prevGap !== undefined && !race.isQualifying && !(race.safetyCarTimer > 0)) {
+      const rivalName = DRIVER_NAMES[race.cars.indexOf(rival)] || 'Rival';
+      if (prevGap > 0 && gap <= 0 && gap > -6 * SEGMENT_LENGTH) showPopup('Pasaste a ' + rivalName + '!', '#9f9');
+      else if (prevGap <= 0 && gap > 0 && gap < 6 * SEGMENT_LENGTH) showPopup(rivalName + ' te pasa', '#f99');
     }
-    o.pd = diff;
-    if (diff > 0) {
-      ahead++;
-      const dz = diff % L;
-      if (dz > segL * 1.6 && dz < segL * 14 && Math.abs(o.x - s.px) < 0.3) sl = true;
-      if (dz < segL * 1.6 && Math.abs(o.x - s.px) < 0.28 && s.hit <= 0) {
-        if (pd0 !== undefined && pd0 <= segL * 0.3) {
-          crashRear(o);
+    rival.prevGap = gap;
+
+    if (gap > 0) {
+      carsAhead++;
+      const modGap = gap % trackLength;
+      if (modGap > SEGMENT_LENGTH * 1.6 && modGap < SEGMENT_LENGTH * 14 && Math.abs(rival.x - race.playerX) < 0.3) {
+        slipstreamFound = true;
+      }
+      if (modGap < SEGMENT_LENGTH * 1.6 && Math.abs(rival.x - race.playerX) < 0.28 && race.hitFlash <= 0) {
+        if (prevGap !== undefined && prevGap <= SEGMENT_LENGTH * 0.3) {
+          handleRearCollision(rival);
         } else {
-          s.hit = 1;
-          snd.crash();
-          spark(24);
-          const sv0 = s.v;
-          o.cv *= 0.6;
-          o.slow = 1.5;
-          s.hp -= (6 + 22 * s.v / MAX) * (1 - 0.1 * U.arm);
-          danarRival(o, 12 + 28 * Math.abs(s.v) / MAX);
-          s.v = Math.min(s.v, o.v * 0.5);
-          s.px += (s.px >= o.x ? 1 : -1) * 0.35;
-          if (sv0 > MAX * 0.65 && sv0 > o.v * 1.7 && Math.random() < 0.45 && !lock) {
-            startSpin(s.px >= o.x ? 1 : -1);
-            s.v = Math.min(s.v, sv0 * 0.6);
+          race.hitFlash = 1;
+          soundEngine.crash();
+          emitSparks(24);
+          const preSpeed = race.speed;
+          rival.currentSpeed *= 0.6;
+          rival.slowTimer = 1.5;
+          race.hp -= (6 + (22 * race.speed) / MAX_SPEED) * (1 - 0.1 * upgrades.arm);
+          damageRival(rival, 12 + (28 * Math.abs(race.speed)) / MAX_SPEED);
+          race.speed = Math.min(race.speed, rival.baseSpeed * 0.5);
+          race.playerX += (race.playerX >= rival.x ? 1 : -1) * 0.35;
+          if (preSpeed > MAX_SPEED * 0.65 && preSpeed > rival.baseSpeed * 1.7 && Math.random() < 0.45 && !isSpinLocked) {
+            triggerSpinOut(race.playerX >= rival.x ? 1 : -1);
+            race.speed = Math.min(race.speed, preSpeed * 0.6);
           }
         }
       }
-    } else if (Math.cos(s.hd) < 0 && diff > -segL * 1.6 && Math.abs(o.x - s.px) < 0.28 && s.hit <= 0 && !o.out && Math.abs(s.v) > 200) {
-      crashHead(o);
+    } else if (
+      Math.cos(race.headingOffset) < 0 &&
+      gap > -SEGMENT_LENGTH * 1.6 &&
+      Math.abs(rival.x - race.playerX) < 0.28 &&
+      race.hitFlash <= 0 &&
+      !rival.out &&
+      Math.abs(race.speed) > 200
+    ) {
+      handleHeadOnCollision(rival);
     }
   }
-  s.place = ahead + 1;
-  s.slip = sl;
+  race.place = carsAhead + 1;
+  race.inSlipstream = slipstreamFound;
 
-  if (s.chg && !s.q && s.tt > s.chgT) {
-    s.rain = !s.rain;
-    if (s.rain && !s.rainDone) {
-      s.rainDone = true;
-      s.chgT = s.tt + 30 + Math.random() * 25;
+  // 16. Peligros dinámicos en pista y misiones de radio
+  updateTrackHazards(dt);
+  updateEngineerMissions(dt);
+
+  // 17. Clima dinámico (lluvia y relámpagos)
+  if (race.weatherChanges && !race.isQualifying && race.totalTime > race.weatherChangeTime) {
+    race.rain = !race.rain;
+    if (race.rain && !race.rainFinished) {
+      race.rainFinished = true;
+      race.weatherChangeTime = race.totalTime + 30 + Math.random() * 25;
     } else {
-      s.chg = false;
+      race.weatherChanges = false;
     }
-    snd.warn();
-    radio(s.rain ? 'Llueve: pon neumáticos lluvia' : 'Para de llover: usa slicks');
-    s.ban = { t: 4, txt: s.rain ? '¡EMPIEZA A LLOVER!' : '¡PARA LA LLUVIA!', c: s.rain ? '#7fc0ff' : '#ffd400' };
+    soundEngine.warn();
+    sendRadio(race.rain ? 'Llueve: pon neumáticos lluvia' : 'Para de llover: usa slicks');
+    race.banner = {
+      timer: 4,
+      text: race.rain ? '¡EMPIEZA A LLOVER!' : '¡PARA LA LLUVIA!',
+      color: race.rain ? '#7fc0ff' : '#ffd400'
+    };
   }
-  s.wet += ((s.rain ? 1 : 0) - s.wet) * Math.min(1, dt * 0.4);
-  if (s.ban.t > 0) s.ban.t -= dt;
+  race.wetness += ((race.rain ? 1 : 0) - race.wetness) * Math.min(1, dt * 0.4);
+  if (race.banner.timer > 0) race.banner.timer -= dt;
 
-  const idx = Math.floor(s.pos / segL) % N, inZ = DRSZ.some(z => idx >= z[0] && idx <= z[1]);
-  let near = false;
-  if (!s.q && s.cars.length) {
-    const lim = Math.max(Math.abs(s.v), MAX * 0.35);
-    for (const o of s.cars) {
-      const df = o.t - tp;
-      if (df > 0 && df < lim) { near = true; break; }
-    }
-  }
-  const ok = !s.q && s.lap >= 2 && s.camR > 0 && inZ && !s.rain && !(s.sc > 0) && Math.abs(s.hd) < 0.3 && s.cd <= 0 && !(s.spinT > 0);
-  if (!ok || brk) s.drs = false;
-  s.drsAv = ok && near;
-  if (s.drsReq) {
-    s.drsReq = false;
-    if (s.drsAv && !s.drs) {
-      s.drs = true;
-      snd.beep(1000, 0.08, 'square', 0.1);
-    }
-  }
-  if (s.drsAv && !s.drsMsg) {
-    s.drsMsg = 1;
-    radio('DRS disponible: pulsa E');
-  }
-  if (!inZ) s.drsMsg = 0;
-
-  s.sprk.forEach(p => {
-    p.t -= dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-    p.vy += (p.c === 2 ? 260 : p.c ? -20 : 500) * dt;
-  });
-  s.sprk = s.sprk.filter(p => p.t > 0);
-  if (Math.abs(s.px) > 1 && Math.abs(s.v) > MAX * 0.2 && Math.random() < 0.7) spark(2, 1);
-  if (s.wet > 0.3 && Math.abs(s.v) > MAX * 0.25) spray(Math.abs(s.v) > MAX * 0.7 ? 3 : 1);
-  if (Math.abs(Math.sin(s.hd)) > 0.25 && Math.abs(s.v) > MAX * 0.2) smoke(2);
-  if (s.wet > 0.7) {
-    s.ltT = (s.ltT === undefined ? 8 + Math.random() * 20 : s.ltT) - dt;
-    if (s.ltT <= 0) {
-      s.ltT = 15 + Math.random() * 30;
-      s.fl = 1;
-      setTimeout(() => snd.noise(1.4, 0.4, 180), 500 + Math.random() * 700);
+  // 18. Sistema DRS
+  const segIdx = Math.floor(race.pos / SEGMENT_LENGTH) % totalSegments;
+  const inDrsZone = trackGeometry.drsZones.some(zone => segIdx >= zone[0] && segIdx <= zone[1]);
+  let carWithinDrsRange = false;
+  if (!race.isQualifying && race.cars.length) {
+    const drsRangeLimit = Math.max(Math.abs(race.speed), MAX_SPEED * 0.35);
+    for (const rival of race.cars) {
+      const gap = rival.trackPos - totalProgress;
+      if (gap > 0 && gap < drsRangeLimit) {
+        carWithinDrsRange = true;
+        break;
+      }
     }
   }
-  s.fl = Math.max(0, (s.fl || 0) - dt * 3);
 
-  if (s.rad.t > 0) s.rad.t -= dt;
-  if (!s.q) {
-    const rf = s.rf;
-    if (s.wear > 0.7 && !rf.w) { rf.w = 1; radio('Neumáticos al 70%: ¿boxes?'); }
-    if (s.hp < maxHp() * 0.4 && !rf.h) { rf.h = 1; radio('Daños altos: boxes repara'); }
-    if (s.lap === LAPS && !rf.l) { rf.l = 1; radio('¡Última vuelta! ¡A fondo!'); }
-    if (s.tt > 8 && s.tt < 30 && !rf.f && (s.chg ? s.r2 < 0.8 : s.r2 < 0.2)) { rf.f = 1; radio(s.rain ? 'Podría parar la lluvia' : 'Pronostican lluvia pronto'); }
-    if (s.nit >= 99 && !rf.n && s.tt > 5) { rf.n = 1; radio('Nitro al máximo'); }
-    if (!rf.t1 && s.tmp > tire.tw[1] + 8 && s.tt > 10) { rf.t1 = 1; radio('Neumáticos sobrecalentados'); }
-    if (!rf.t2 && s.tmp < tire.tw[0] - 12 && s.tt > 25) { rf.t2 = 1; radio('Neumáticos fríos: caldea'); }
-    if ((s.wr || 0) > 2.4) s.wrHi = (s.wrHi || 0) + dt;
-    else s.wrHi = 0;
-    if (s.wrHi > 4 && !rf.cw) { rf.cw = 1; radio('Cuida los neumáticos: suaviza'); }
+  const drsAllowed =
+    !race.isQualifying &&
+    race.lap >= 2 &&
+    race.cameraDir > 0 &&
+    inDrsZone &&
+    !race.rain &&
+    !(race.safetyCarTimer > 0) &&
+    Math.abs(race.headingOffset) < 0.3 &&
+    race.countdown <= 0 &&
+    !(race.spinTimer > 0);
+
+  if (!drsAllowed || braking) race.drsActive = false;
+  race.drsAvailable = drsAllowed && carWithinDrsRange;
+
+  if (race.drsRequested) {
+    race.drsRequested = false;
+    if (race.drsAvailable && !race.drsActive) {
+      race.drsActive = true;
+      soundEngine.beep(1000, 0.08, 'square', 0.1);
+    }
+  }
+  if (race.drsAvailable && !race.drsNotified) {
+    race.drsNotified = true;
+    sendRadio('DRS disponible: pulsa E');
+  }
+  if (!inDrsZone) race.drsNotified = false;
+
+  // 19. Partículas ambientales
+  updateParticles(dt);
+  if (Math.abs(race.playerX) > 1 && Math.abs(race.speed) > MAX_SPEED * 0.2 && Math.random() < 0.7) {
+    emitSparks(2, PARTICLE_KIND.DIRT);
+  }
+  if (race.wetness > 0.3 && Math.abs(race.speed) > MAX_SPEED * 0.25) {
+    emitRainSpray(Math.abs(race.speed) > MAX_SPEED * 0.7 ? 3 : 1);
+  }
+  if (Math.abs(Math.sin(race.headingOffset)) > 0.25 && Math.abs(race.speed) > MAX_SPEED * 0.2) {
+    emitTireSmoke(2);
+  }
+  if (race.wetness > 0.7) {
+    race.lightningTimer = (race.lightningTimer === undefined ? 8 + Math.random() * 20 : race.lightningTimer) - dt;
+    if (race.lightningTimer <= 0) {
+      race.lightningTimer = 15 + Math.random() * 30;
+      race.lightningFlash = 1;
+      setTimeout(() => soundEngine.noise(1.4, 0.4, 180), 500 + Math.random() * 700);
+    }
+  }
+  race.lightningFlash = Math.max(0, (race.lightningFlash || 0) - dt * 3);
+
+  // 20. Mensajes de radio del ingeniero
+  if (race.radioMsg.timer > 0) race.radioMsg.timer -= dt;
+  if (!race.isQualifying) {
+    const flags = race.radioFlags;
+    if (race.tireWear > 0.7 && !flags.wearWarn) { flags.wearWarn = true; sendRadio('Neumáticos al 70%: ¿boxes?'); }
+    if (race.hp < getMaxHp() * 0.4 && !flags.hpWarn) { flags.hpWarn = true; sendRadio('Daños altos: boxes repara'); }
+    if (race.lap === RACE_LAPS && !flags.lastLap) { flags.lastLap = true; sendRadio('¡Última vuelta! ¡A fondo!'); }
+    if (race.totalTime > 8 && race.totalTime < 30 && !flags.forecast && (race.weatherChanges ? race.forecastRoll < 0.8 : race.forecastRoll < 0.2)) {
+      flags.forecast = true;
+      sendRadio(race.rain ? 'Podría parar la lluvia' : 'Pronostican lluvia pronto');
+    }
+    if (race.nitro >= 99 && !flags.nitroFull && race.totalTime > 5) { flags.nitroFull = true; sendRadio('Nitro al máximo'); }
+    if (!flags.hotTires && race.tireTemp > tire.tempWindow[1] + 8 && race.totalTime > 10) { flags.hotTires = true; sendRadio('Neumáticos sobrecalentados'); }
+    if (!flags.coldTires && race.tireTemp < tire.tempWindow[0] - 12 && race.totalTime > 25) { flags.coldTires = true; sendRadio('Neumáticos fríos: caldea'); }
+    if ((race.wearRateAvg || 0) > 2.4) race.highWearTime = (race.highWearTime || 0) + dt;
+    else race.highWearTime = 0;
+    if (race.highWearTime > 4 && !flags.careTires) { flags.careTires = true; sendRadio('Cuida los neumáticos: suaviza'); }
   }
 
-  if (!s.q && s.scPlan && !s.scDone && s.tt > s.scAt) {
-    s.scDone = true;
-    const w = Math.floor(Math.random() * s.cars.length), vo = s.cars[w];
-    vo.out = true;
-    vo.t = -1e9;
-    s.sc = 30 + Math.random() * 6;
-    s.rf.scf = 0;
-    s.scAge = 0;
-    s.scSide = Math.random() < 0.5 ? -1 : 1;
-    s.scSeen = false;
-    s.scA = 0;
-    s.scX = 2.4;
-    s.ban = { t: 5, txt: '¡SAFETY CAR!', sub: 'Accidente: ' + NAMES[w] + ' · límite 150 km/h', c: '#ffd400' };
-    snd.warn();
+  // 21. Safety Car
+  if (!race.isQualifying && race.scPlanned && !race.scTriggered && race.totalTime > race.scTriggerTime) {
+    race.scTriggered = true;
+    const victimIdx = Math.floor(Math.random() * race.cars.length);
+    const victim = race.cars[victimIdx];
+    victim.out = true;
+    victim.trackPos = -1e9;
+
+    race.safetyCarTimer = 30 + Math.random() * 6;
+    race.radioFlags.scFollow = false;
+    race.safetyCarAge = 0;
+    race.safetyCarSide = Math.random() < 0.5 ? -1 : 1;
+    race.safetyCarSeen = false;
+    race.safetyCarAlpha = 0;
+    race.safetyCarX = 2.4;
+    race.banner = {
+      timer: 5,
+      text: '¡SAFETY CAR!',
+      sub: 'Accidente: ' + DRIVER_NAMES[victimIdx] + ' · límite 150 km/h',
+      color: '#ffd400'
+    };
+    soundEngine.warn();
   }
-  if (s.sc > 0) {
-    s.sc -= dt;
-    s.scAge += dt;
-    const ld = Math.max(tp, ...s.cars.map(o => o.t)), ap = Math.min(1, Math.max(0, (s.scAge - 4) / 1.6)), ex = Math.min(1, Math.max(0, s.sc / 2)), jn = Math.min(1, Math.max(0, (s.scAge - 4) / 2.5));
-    s.scA = ap * ex;
-    s.scX = s.scSide * 2.4 * ((1 - jn) + (1 - ex));
-    if (s.scAge >= 4) {
-      if (!s.scSeen) {
-        s.scSeen = true;
-        s.scT = ld + 30 * segL;
-        radio('Safety car en pista');
+
+  if (race.safetyCarTimer > 0) {
+    race.safetyCarTimer -= dt;
+    race.safetyCarAge += dt;
+    const leaderPos = Math.max(totalProgress, ...race.cars.map(o => o.trackPos));
+    const appear = Math.min(1, Math.max(0, (race.safetyCarAge - 4) / 1.6));
+    const exit = Math.min(1, Math.max(0, race.safetyCarTimer / 2));
+    const join = Math.min(1, Math.max(0, (race.safetyCarAge - 4) / 2.5));
+
+    race.safetyCarAlpha = appear * exit;
+    race.safetyCarX = race.safetyCarSide * 2.4 * ((1 - join) + (1 - exit));
+
+    if (race.safetyCarAge >= 4) {
+      if (!race.safetyCarSeen) {
+        race.safetyCarSeen = true;
+        race.safetyCarPos = leaderPos + 30 * SEGMENT_LENGTH;
+        sendRadio('Safety car en pista');
       } else {
-        s.scT += MAX * 0.4 * dt;
+        race.safetyCarPos += MAX_SPEED * 0.4 * dt;
       }
-      const al = s.cars.filter(o => !o.out && o.t > tp).sort((a, b) => b.t - a.t);
-      const bh = s.cars.filter(o => !o.out && o.t <= tp).sort((a, b) => b.t - a.t);
-      al.forEach((o, i) => o.tg = s.scT - (6 + 2.6 * i) * segL);
-      bh.forEach((o, i) => o.tg = tp - (5 + 2.6 * i) * segL);
-      if ((s.scT - tp) / segL > 45 && !s.rf.scf) {
-        s.rf.scf = 1;
-        radio('Acércate al safety car');
+      const carsAheadSc = race.cars.filter(o => !o.out && o.trackPos > totalProgress).sort((a, b) => b.trackPos - a.trackPos);
+      const carsBehindSc = race.cars.filter(o => !o.out && o.trackPos <= totalProgress).sort((a, b) => b.trackPos - a.trackPos);
+      carsAheadSc.forEach((o, i) => { o.scTargetPos = race.safetyCarPos - (6 + 2.6 * i) * SEGMENT_LENGTH; });
+      carsBehindSc.forEach((o, i) => { o.scTargetPos = totalProgress - (5 + 2.6 * i) * SEGMENT_LENGTH; });
+
+      if ((race.safetyCarPos - totalProgress) / SEGMENT_LENGTH > 45 && !race.radioFlags.scFollow) {
+        race.radioFlags.scFollow = true;
+        sendRadio('Acércate al safety car');
       }
     }
-    if (s.sc <= 0) {
-      s.sc = 0;
-      s.cars.forEach(o => o.tg = undefined);
-      s.ban = { t: 3.5, txt: 'BANDERA VERDE', sub: '¡A correr!', c: '#3ddc5a' };
-      snd.go();
+
+    if (race.safetyCarTimer <= 0) {
+      race.safetyCarTimer = 0;
+      race.cars.forEach(o => { o.scTargetPos = undefined; });
+      race.banner = { timer: 3.5, text: 'BANDERA VERDE', sub: '¡A correr!', color: '#3ddc5a' };
+      soundEngine.go();
     }
   }
 
-  for (const it of s.items) {
-    if (it.got) continue;
-    const dz = (((it.z - s.pos) * (Math.cos(s.hd) >= 0 ? 1 : -1)) % L + L) % L;
-    if (dz < segL * 4 && Math.abs(it.x - s.px) < 0.3) {
-      it.got = true;
-      if (it.t === 0) {
-        G.cr += 25;
-        saveG();
-        pop('+25 cr', '#ffd400');
-        snd.coin();
-      } else if (it.t === 1) {
-        s.hp = Math.min(maxHp(), s.hp + 20);
-        pop('+20 vida', '#3ddc5a');
-        snd.fix();
+  // 22. Ítems coleccionables en pista
+  const travelDir = Math.cos(race.headingOffset) >= 0 ? 1 : -1;
+  for (const item of race.items) {
+    if (item.collected) continue;
+    const dz = (((item.z - race.pos) * travelDir) % trackLength + trackLength) % trackLength;
+    if (dz < SEGMENT_LENGTH * 4 && Math.abs(item.x - race.playerX) < 0.3) {
+      item.collected = true;
+      if (item.type === 0) {
+        gameState.credits += 25;
+        saveProgress();
+        showPopup('+25 cr', '#ffd400');
+        soundEngine.coin();
+      } else if (item.type === 1) {
+        race.hp = Math.min(getMaxHp(), race.hp + 20);
+        showPopup('+20 vida', '#3ddc5a');
+        soundEngine.fix();
       } else {
-        s.nit = Math.min(100, s.nit + 50);
-        pop('+50 nitro', '#2fd0ff');
-        snd.nitro();
+        race.nitro = Math.min(100, race.nitro + 50);
+        showPopup('+50 nitro', '#2fd0ff');
+        soundEngine.nitro();
       }
     }
   }
 
-  if (s.pop.t > 0) s.pop.t -= dt;
-  if (s.hp <= 0) {
-    s.hp = 0;
-    s.over = true;
-    s.dnf = true;
-    s.pay = 40;
-    G.cr += 40;
-    saveG();
-    endRace(tp, true);
-    snd.crash();
+  // 23. Fin de carrera por daño o bandera a cuadros
+  if (race.popup.timer > 0) race.popup.timer -= dt;
+  if (race.hp <= 0) {
+    race.hp = 0;
+    race.over = true;
+    race.dnf = true;
+    race.rewardCredits = 40;
+    gameState.credits += 40;
+    saveProgress();
+    finalizeRaceChampionship(totalProgress, true);
+    soundEngine.crash();
   }
-  if (s.lap > LAPS) {
-    s.lap = LAPS;
-    s.over = true;
-    s.pay = [600, 450, 350][s.place - 1] || (s.place <= 10 ? 200 : 100);
-    G.cr += s.pay;
-    saveG();
-    endRace(tp, false);
-    snd.fin();
-    if (s.place <= 3 && G.track + 1 === G.nUn && G.nUn < TRACKS.length) {
-      G.nUn++;
-      s.newUnlock = true;
-      if (!G.ch) {
-        G.forceT = G.nUn - 1;
-        try { localStorage.setItem('f1force', G.forceT); } catch (e) {}
+
+  if (race.lap > RACE_LAPS) {
+    race.lap = RACE_LAPS;
+    race.over = true;
+    race.rewardCredits = [600, 450, 350][race.place - 1] || (race.place <= 10 ? 200 : 100);
+    gameState.credits += race.rewardCredits;
+    saveProgress();
+    finalizeRaceChampionship(totalProgress, false);
+    soundEngine.fin();
+
+    if (race.place <= 3 && gameState.trackIndex + 1 === gameState.unlockedTracks && gameState.unlockedTracks < TRACKS.length) {
+      gameState.unlockedTracks++;
+      race.newUnlock = true;
+      if (!gameState.championship) {
+        gameState.forcedTrackIndex = gameState.unlockedTracks - 1;
+        try {
+          localStorage.setItem('f1force', gameState.forcedTrackIndex);
+        } catch (err) {}
       }
-      try { localStorage.setItem('f1n', G.nUn); } catch (e) {}
+      try {
+        localStorage.setItem('f1n', gameState.unlockedTracks);
+      } catch (err) {}
     }
   }
 }

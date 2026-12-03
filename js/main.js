@@ -1,16 +1,20 @@
-import { snd } from './audio.js';
-import { init, step } from './physics.js';
-import { draw } from './renderer.js';
+import { soundEngine } from './audio.js';
+import { initSession } from './race-flow.js';
+import { stepSimulation } from './physics.js';
+import { drawFrame } from './renderer.js';
 import { setupInput } from './input.js';
 
 setupInput();
-init();
+initSession();
 
-let t0 = performance.now();
-(function loop(t) {
-  step(Math.min(0.05, (t - t0) / 1000));
-  t0 = t;
-  snd.update();
-  draw();
-  requestAnimationFrame(loop);
-})(t0);
+let lastTimestamp = performance.now();
+(function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTimestamp) / 1000);
+  lastTimestamp = now;
+
+  stepSimulation(dt);
+  soundEngine.update();
+  drawFrame();
+
+  requestAnimationFrame(gameLoop);
+})(lastTimestamp);

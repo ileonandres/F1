@@ -1,240 +1,314 @@
-import { c, W, H, G, UPG, SL, buy, saveG } from './state.js';
-import { snd } from './audio.js';
-import { TRACKS, toggleTrack, pickTire } from './tracks.js';
-import { init, doQuali, skipQuali, startRace, retirarEnBoxes } from './physics.js';
+import { CANVAS_WIDTH, CANVAS_HEIGHT, DRIVER_NAMES } from './config.js';
+import { TRACKS, CHAMPIONSHIP_LENGTHS } from './tracks.js';
+import { canvas, gameState, buyUpgrade } from './state.js';
+import { soundEngine } from './audio.js';
+import {
+  initSession,
+  switchTrack,
+  selectTire,
+  startQualifying,
+  skipQualifying,
+  startRaceFromGrid,
+  retireInPits
+} from './race-flow.js';
+
+function startChampionshipOrEnterTireMenu() {
+  if (gameState.gameMode > 0 && !gameState.championship) {
+    gameState.championship = {
+      length: CHAMPIONSHIP_LENGTHS[gameState.gameMode - 1],
+      round: 0,
+      playerPoints: 0,
+      rivalPoints: Array(DRIVER_NAMES.length).fill(0)
+    };
+    gameState.trackIndex = 0;
+  }
+  gameState.menuStage = 1;
+}
 
 export function setupInput() {
-  onkeydown = e => {
-    const s = G.s, k = G.k;
-    snd.init();
-    const key = e.key.toLowerCase();
-    if (key === ' ') e.preventDefault();
+  window.onkeydown = event => {
+    const race = gameState.race;
+    const keys = gameState.keys;
+    soundEngine.init();
+
+    const key = event.key.toLowerCase();
+    if (key === ' ') event.preventDefault();
+
     if (key === ' ') {
-      if (s.pitT > 0) {
-        s.pitHit = true;
+      if (race.pitStopTimer > 0) {
+        race.pitHit = true;
         return;
       }
-      if (!e.repeat && s.v < 1500 && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !G.paused && !s.over && s.cd <= 0 && !(s.spinT > 0)) {
-        k[' '] = 1;
-        setTimeout(() => k[' '] = 0, 220);
+      if (
+        !event.repeat &&
+        race.speed < 1500 &&
+        !gameState.inMenu &&
+        !gameState.inShop &&
+        !gameState.showingStandings &&
+        !gameState.showingQualiGrid &&
+        !gameState.askingQuali &&
+        !gameState.paused &&
+        !race.over &&
+        race.countdown <= 0 &&
+        !(race.spinTimer > 0)
+      ) {
+        keys[' '] = 1;
+        setTimeout(() => { keys[' '] = 0; }, 220);
         return;
       }
     }
-    k[key] = 1;
+
+    keys[key] = 1;
+
     if (key === 'm') {
-      snd.on = !snd.on;
+      soundEngine.enabled = !soundEngine.enabled;
       return;
     }
-    if (key === 'p' && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !s.over) {
-      G.paused = !G.paused;
+
+    const inActiveRace =
+      !gameState.inMenu &&
+      !gameState.inShop &&
+      !gameState.showingStandings &&
+      !gameState.showingQualiGrid &&
+      !gameState.askingQuali &&
+      !race.over;
+
+    if (key === 'p' && inActiveRace) {
+      gameState.paused = !gameState.paused;
       return;
     }
-    if (key === 'l' && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !s.over) {
-      G.lightsOn = !G.lightsOn;
+    if (key === 'l' && inActiveRace) {
+      gameState.lightsOn = !gameState.lightsOn;
       return;
     }
-    if (key === 'v' && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !s.over) {
-      G.camMode = (G.camMode + 1) % 6;
+    if (key === 'v' && inActiveRace) {
+      gameState.cameraMode = (gameState.cameraMode + 1) % 6;
       return;
     }
-    if (key === 'k' && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !s.over) {
-      G.showLines = !G.showLines;
+    if (key === 'k' && inActiveRace) {
+      gameState.showConstellations = !gameState.showConstellations;
       return;
     }
-    if (key === 'e' && !G.menu && !G.shop && !G.stand && !G.qScreen && !G.qAsk && !s.over) {
-      s.drsReq = true;
+    if (key === 'e' && inActiveRace) {
+      race.drsRequested = true;
       return;
     }
-    if (G.qAsk) {
-      if (key === 'enter' || key === 'q') doQuali();
-      if (key === 'escape' || key === 'n') skipQuali();
+
+    if (gameState.askingQuali) {
+      if (key === 'enter' || key === 'q') startQualifying();
+      if (key === 'escape' || key === 'n') skipQualifying();
       return;
     }
-    if (G.qScreen) {
-      if (key === 'enter') startRace();
+    if (gameState.showingQualiGrid) {
+      if (key === 'enter') startRaceFromGrid();
       return;
     }
-    if (G.stand) {
+    if (gameState.showingStandings) {
       if (key === 'enter') {
-        if (G.ch.fin) G.ch = null;
-        init();
+        if (gameState.championship.finished) gameState.championship = null;
+        initSession();
       }
       return;
     }
-    if (G.shop) {
-      if (key === 'arrowup' || key === 'w') G.shopSel = (G.shopSel + 4) % 5;
-      if (key === 'arrowdown' || key === 's') G.shopSel = (G.shopSel + 1) % 5;
-      if (key === 'enter') buy(G.shopSel);
-      if (key === 'u' || key === 'escape') G.shop = false;
+    if (gameState.inShop) {
+      if (key === 'arrowup' || key === 'w') gameState.shopSelection = (gameState.shopSelection + 4) % 5;
+      if (key === 'arrowdown' || key === 's') gameState.shopSelection = (gameState.shopSelection + 1) % 5;
+      if (key === 'enter') buyUpgrade(gameState.shopSelection);
+      if (key === 'u' || key === 'escape') gameState.inShop = false;
       return;
     }
-    if (G.menu) {
-      if (key === 'u' && !G.pitMode) {
-        G.shop = true;
+
+    if (gameState.inMenu) {
+      if (key === 'u' && !gameState.inPitMenu) {
+        gameState.inShop = true;
         return;
       }
-      if (key === 'c' && !G.pitMode && !G.ch) {
-        G.mode = (G.mode + 1) % 4;
+      if (key === 'c' && !gameState.inPitMenu && !gameState.championship) {
+        gameState.gameMode = (gameState.gameMode + 1) % (CHAMPIONSHIP_LENGTHS.length + 1);
         return;
       }
-      if (G.stage && !G.pitMode) {
+      if (gameState.menuStage && !gameState.inPitMenu) {
         if (key === 'escape' || key === 'backspace') {
-          G.stage = 0;
+          gameState.menuStage = 0;
           return;
         }
-        if (key === 'arrowleft' || key === 'a') G.sel = (G.sel + 5) % 6;
-        if (key === 'arrowright' || key === 'd') G.sel = (G.sel + 1) % 6;
-        if ('123456'.includes(key)) pickTire(+key - 1);
-        if (key === 'enter') pickTire(G.sel);
+        if (key === 'arrowleft' || key === 'a') gameState.selectedTireIdx = (gameState.selectedTireIdx + 5) % 6;
+        if (key === 'arrowright' || key === 'd') gameState.selectedTireIdx = (gameState.selectedTireIdx + 1) % 6;
+        if ('123456'.includes(key)) selectTire(+key - 1);
+        if (key === 'enter') selectTire(gameState.selectedTireIdx);
         return;
       }
-      if (G.pitMode) {
-        if (key === 'arrowleft' || key === 'a') G.sel = (G.sel + 5) % 6;
-        if (key === 'arrowright' || key === 'd') G.sel = (G.sel + 1) % 6;
-        if ('123456'.includes(key)) pickTire(+key - 1);
-        if (key === 'enter') pickTire(G.sel);
-        if (key === 'r') retirarEnBoxes();
+      if (gameState.inPitMenu) {
+        if (key === 'arrowleft' || key === 'a') gameState.selectedTireIdx = (gameState.selectedTireIdx + 5) % 6;
+        if (key === 'arrowright' || key === 'd') gameState.selectedTireIdx = (gameState.selectedTireIdx + 1) % 6;
+        if ('123456'.includes(key)) selectTire(+key - 1);
+        if (key === 'enter') selectTire(gameState.selectedTireIdx);
+        if (key === 'r') retireInPits();
         return;
       }
-      if (key === 'escape' && G.ch) {
-        G.ch = null;
+      if (key === 'escape' && gameState.championship) {
+        gameState.championship = null;
         return;
       }
-      if (key === 'arrowleft' || key === 'a') toggleTrack(-1);
-      if (key === 'arrowright' || key === 'd') toggleTrack(1);
+      if (key === 'arrowleft' || key === 'a') switchTrack(-1);
+      if (key === 'arrowright' || key === 'd') switchTrack(1);
       if (key === 'enter') {
-        if (G.mode > 0 && !G.ch) {
-          G.ch = { len: SL[G.mode - 1], round: 0, pl: 0, rp: Array(19).fill(0) };
-          G.track = 0;
-        }
-        G.stage = 1;
+        startChampionshipOrEnterTireMenu();
         return;
       }
-      if ('123456789'.includes(key) && +key <= G.nUn && !G.ch && G.forceT == null) {
-        toggleTrack((+key - 1) - G.track);
+      if ('123456789'.includes(key) && +key <= gameState.unlockedTracks && !gameState.championship && gameState.forcedTrackIndex == null) {
+        switchTrack(+key - 1 - gameState.trackIndex);
         return;
       }
     }
-    if (key === 'enter' && s.over) {
-      if (G.ch) G.stand = true;
-      else init();
+
+    if (key === 'enter' && race.over) {
+      if (gameState.championship) gameState.showingStandings = true;
+      else initSession();
     }
-    if (key === 'enter' && G.paused) {
-      G.paused = false;
-      init();
+    if (key === 'enter' && gameState.paused) {
+      gameState.paused = false;
+      initSession();
     }
   };
 
-  onkeyup = e => {
-    G.k[e.key.toLowerCase()] = 0;
+  window.onkeyup = event => {
+    gameState.keys[event.key.toLowerCase()] = 0;
   };
 
-  const tch = e => {
-    const s = G.s, k = G.k;
-    snd.init();
-    e.preventDefault();
-    const r = c.getBoundingClientRect(), ts = [...e.touches];
-    if (e.type === 'touchstart' && ts.length === 1) {
-      const p = ts[0], tx = (p.clientX - r.left) / r.width * W, ty = (p.clientY - r.top) / r.height * H;
-      if (G.qAsk) {
+  const handleTouch = event => {
+    const race = gameState.race;
+    const keys = gameState.keys;
+    soundEngine.init();
+    event.preventDefault();
+
+    const rect = canvas.getBoundingClientRect();
+    const touches = [...event.touches];
+
+    if (event.type === 'touchstart' && touches.length === 1) {
+      const touch = touches[0];
+      const tx = ((touch.clientX - rect.left) / rect.width) * CANVAS_WIDTH;
+      const ty = ((touch.clientY - rect.top) / rect.height) * CANVAS_HEIGHT;
+
+      if (gameState.askingQuali) {
         if (ty > 120 && ty < 250) {
-          if (tx < W / 2) doQuali();
-          else skipQuali();
+          if (tx < CANVAS_WIDTH / 2) startQualifying();
+          else skipQualifying();
         }
         return;
       }
-      if (G.qScreen) {
-        startRace();
+      if (gameState.showingQualiGrid) {
+        startRaceFromGrid();
         return;
       }
-      if (G.stand) {
-        if (G.ch.fin) G.ch = null;
-        init();
+      if (gameState.showingStandings) {
+        if (gameState.championship.finished) gameState.championship = null;
+        initSession();
         return;
       }
-      if (G.shop) {
-        if (ty > H - 24) { G.shop = false; return; }
+      if (gameState.inShop) {
+        if (ty > CANVAS_HEIGHT - 24) {
+          gameState.inShop = false;
+          return;
+        }
         const idx = Math.floor((ty - 50) / 40);
         if (idx >= 0 && idx < 5) {
-          G.shopSel = idx;
-          buy(idx);
+          gameState.shopSelection = idx;
+          buyUpgrade(idx);
         }
         return;
       }
-      if (G.menu) {
-        if (!G.pitMode && tx > W - 108 && ty < 34) {
-          G.shop = true;
+      if (gameState.inMenu) {
+        if (!gameState.inPitMenu && tx > CANVAS_WIDTH - 108 && ty < 34) {
+          gameState.inShop = true;
           return;
         }
-        if (G.stage && !G.pitMode) {
+        if (gameState.menuStage && !gameState.inPitMenu) {
           if (ty > 276) {
-            G.stage = 0;
+            gameState.menuStage = 0;
             return;
           }
-          if (ty > 70 && ty < 252) pickTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
+          if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
           return;
         }
-        if (G.pitMode) {
+        if (gameState.inPitMenu) {
           if (ty >= 256) {
-            retirarEnBoxes();
+            retireInPits();
             return;
           }
-          if (ty > 70 && ty < 252) pickTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
+          if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
           return;
         }
         if (tx < 120 && ty > 28 && ty < 44) {
-          snd.on = !snd.on;
+          soundEngine.enabled = !soundEngine.enabled;
           return;
         }
         if (tx < 120 && ty > 44 && ty < 110) {
-          if (G.ch) G.ch = null;
-          else G.mode = (G.mode + 1) % 4;
+          if (gameState.championship) gameState.championship = null;
+          else gameState.gameMode = (gameState.gameMode + 1) % (CHAMPIONSHIP_LENGTHS.length + 1);
           return;
         }
-        if (ty > 260 && ty < 280) {
-          const i = Math.floor((tx - (W / 2 - TRACKS.length * 13)) / 26);
-          if (i >= 0 && i < G.nUn && !G.ch && G.forceT == null) toggleTrack(i - G.track);
-          return;
-        }
-        if (ty > 90 && ty < 170 && tx < 90) { toggleTrack(-1); return; }
-        if (ty > 90 && ty < 170 && tx > 390) { toggleTrack(1); return; }
-        if (ty > 32 && ty < 224) {
-          if (G.mode > 0 && !G.ch) {
-            G.ch = { len: SL[G.mode - 1], round: 0, pl: 0, rp: Array(19).fill(0) };
-            G.track = 0;
+
+        // Grilla táctil de pistas (2 filas de 9)
+        if (ty >= 238 && ty <= 274) {
+          const cols = 9;
+          const cellW = 28;
+          const gridStartX = CANVAS_WIDTH / 2 - (cols * cellW) / 2;
+          const col = Math.floor((tx - gridStartX) / cellW);
+          const row = ty >= 256 ? 1 : 0;
+          const pickedIdx = row * cols + col;
+          if (col >= 0 && col < cols && pickedIdx < gameState.unlockedTracks && !gameState.championship && gameState.forcedTrackIndex == null) {
+            switchTrack(pickedIdx - gameState.trackIndex);
           }
-          G.stage = 1;
+          return;
+        }
+
+        if (ty > 85 && ty < 155 && tx < 90) {
+          switchTrack(-1);
+          return;
+        }
+        if (ty > 85 && ty < 155 && tx > 390) {
+          switchTrack(1);
+          return;
+        }
+        if (ty > 28 && ty < 220) {
+          startChampionshipOrEnterTireMenu();
           return;
         }
         return;
       }
-      if (s.pitT > 0) {
-        s.pitHit = true;
+
+      if (race.pitStopTimer > 0) {
+        race.pitHit = true;
         return;
       }
-      if (s.over) {
-        if (G.ch) G.stand = true;
-        else init();
+      if (race.over) {
+        if (gameState.championship) gameState.showingStandings = true;
+        else initSession();
         return;
       }
       if (ty < 24 && tx > 180 && tx < 330) {
-        G.camMode = (G.camMode + 1) % 6;
+        gameState.cameraMode = (gameState.cameraMode + 1) % 6;
         return;
       }
       if (ty < 24 && tx < 90) {
-        s.drsReq = true;
+        race.drsRequested = true;
         return;
       }
     }
-    k.tl = k.tr = k.tt = k.hb = 0;
-    if (ts.length >= 2) k.hb = 1;
-    ts.forEach(p => {
-      const fx = (p.clientX - r.left) / r.width, fy = (p.clientY - r.top) / r.height;
-      if (fy < 0.35) k.tt = 1;
-      else if (fx < 0.5) k.tl = 1;
-      else k.tr = 1;
+
+    keys.tl = keys.tr = keys.tt = keys.hb = 0;
+    if (touches.length >= 2) keys.hb = 1;
+    touches.forEach(touch => {
+      const fx = (touch.clientX - rect.left) / rect.width;
+      const fy = (touch.clientY - rect.top) / rect.height;
+      if (fy < 0.35) keys.tt = 1;
+      else if (fx < 0.5) keys.tl = 1;
+      else keys.tr = 1;
     });
   };
 
-  ['touchstart', 'touchmove', 'touchend'].forEach(ev => c.addEventListener(ev, tch, { passive: false }));
+  ['touchstart', 'touchmove', 'touchend'].forEach(ev =>
+    canvas.addEventListener(ev, handleTouch, { passive: false })
+  );
 }
