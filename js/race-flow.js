@@ -325,6 +325,8 @@ export function initSession() {
     hp: getMaxHp(),
     rain: false,
     wetness: 0,
+    soakedTimer: 0,
+    waterWarnTimer: 0,
     slideVel: 0,
     skidTimer: 2,
     banner: { timer: 0, text: '', sub: '', color: '#fff' },
