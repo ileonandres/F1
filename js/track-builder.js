@@ -220,7 +220,12 @@ export function buildTrackGeometry(trackIndex) {
     return sum / 41;
   });
 
-  const curvatureScale = maxCurvature / Math.max(...smoothedCurvatures.map(Math.abs));
+  let maxAbsoluteCurvature = 0;
+  for (let i = 0; i < smoothedCurvatures.length; i++) {
+    const absCurvature = Math.abs(smoothedCurvatures[i]);
+    if (absCurvature > maxAbsoluteCurvature) maxAbsoluteCurvature = absCurvature;
+  }
+  const curvatureScale = maxCurvature / maxAbsoluteCurvature;
   smoothedCurvatures.forEach(curv => {
     curvatures.push(curv * curvatureScale);
     rawAngles.push(curv);

@@ -31,10 +31,16 @@ export function rebuildMinimap() {
   const { centerX, centerY, curvatures, drsZones, pitExits } = trackGeometry;
   const track = TRACKS[gameState.trackIndex];
 
-  minX = Math.min(...centerX);
-  maxX = Math.max(...centerX);
-  minY = Math.min(...centerY);
-  maxY = Math.max(...centerY);
+  minX = Infinity;
+  maxX = -Infinity;
+  minY = Infinity;
+  maxY = -Infinity;
+  for (let i = 0; i < centerX.length; i++) {
+    if (centerX[i] < minX) minX = centerX[i];
+    if (centerX[i] > maxX) maxX = centerX[i];
+    if (centerY[i] < minY) minY = centerY[i];
+    if (centerY[i] > maxY) maxY = centerY[i];
+  }
   mapScale = Math.min((MINIMAP_WIDTH - 12) / (maxX - minX), (MINIMAP_HEIGHT - 12) / (maxY - minY));
   offsetX = (MINIMAP_WIDTH - (maxX - minX) * mapScale) / 2;
   offsetY = (MINIMAP_HEIGHT - (maxY - minY) * mapScale) / 2;
