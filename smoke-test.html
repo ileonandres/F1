@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>F1 Circuito · Smoke Test</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Courier New', monospace;
+      background: #0d0d14;
+      color: #cdd;
+      padding: 24px;
+      min-height: 100vh;
+    }
+
+    h1 {
+      color: #ffd400;
+      font-size: 18px;
+      letter-spacing: 2px;
+      margin-bottom: 4px;
+    }
+
+    .subtitle {
+      color: #667;
+      font-size: 11px;
+      margin-bottom: 24px;
+    }
+
+    /* Barra de progreso global */
+    .progress-bar-container {
+      background: #1a1a28;
+      border-radius: 4px;
+      height: 10px;
+      margin-bottom: 6px;
+      overflow: hidden;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #3ddc5a;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+    .progress-label {
+      font-size: 11px;
+      color: #889;
+      margin-bottom: 24px;
+    }
+
+    /* Secciones */
+    .section {
+      margin-bottom: 28px;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: #e10600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      border-bottom: 1px solid #2a2a3a;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+
+    /* Ítems del checklist */
+    .check-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 7px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-bottom: 2px;
+    }
+    .check-item:hover {
+      background: #1a1a28;
+    }
+    .check-item.checked {
+      opacity: 0.5;
+    }
+    .check-item.checked .item-text {
+      text-decoration: line-through;
+      color: #556;
+    }
+
+    input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      border: 1.5px solid #445;
+      border-radius: 3px;
+      background: #111;
+      flex-shrink: 0;
+      margin-top: 2px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    input[type="checkbox"]:checked {
+      background: #3ddc5a;
+      border-color: #3ddc5a;
+    }
+    input[type="checkbox"]:checked::after {
+      content: '✓';
+      display: block;
+      color: #000;
+      font-size: 10px;
+      font-weight: bold;
+      text-align: center;
+      line-height: 13px;
+    }
+
+    .item-text {
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .item-note {
+      font-size: 10px;
+      color: #668;
+      margin-top: 2px;
+    }
+
+    /* Botones de acción */
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 28px;
+      flex-wrap: wrap;
+    }
+    button {
+      font-family: 'Courier New', monospace;
+      font-size: 11px;
+      padding: 7px 16px;
+      border: 1.5px solid #333;
+      border-radius: 4px;
+      cursor: pointer;
+      background: #111;
+      color: #aab;
+      transition: background 0.15s, color 0.15s;
+      letter-spacing: 1px;
+    }
+    button:hover {
+      background: #1e1e2e;
+      color: #ffd400;
+      border-color: #ffd400;
+    }
+    button.danger {
+      border-color: #440;
+      color: #887;
+    }
+    button.danger:hover {
+      background: #1e1206;
+      color: #e10600;
+      border-color: #e10600;
+    }
+
+    .all-done-message {
+      display: none;
+      margin-top: 20px;
+      padding: 12px 16px;
+      background: #0a1f0e;
+      border: 1px solid #3ddc5a;
+      border-radius: 6px;
+      color: #3ddc5a;
+      font-size: 13px;
+      letter-spacing: 1px;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🏎 F1 CIRCUITO · SMOKE TEST</h1>
+  <p class="subtitle">Abrí index.html en el navegador y marcá cada ítem a medida que lo verificás.</p>
+
+  <div class="progress-bar-container">
+    <div class="progress-bar-fill" id="progressFill"></div>
+  </div>
+  <p class="progress-label" id="progressLabel">0 / 0 completados</p>
+
+  <!-- ═══════════════════════════════════════════════ ARRANQUE ══ -->
+  <div class="section">
+    <div class="section-title">Arranque</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="boot-load">
+      <div>
+        <div class="item-text">El juego carga sin errores en la consola del navegador</div>
+        <div class="item-note">F12 → Consola. No debe haber errores rojos al abrir index.html.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="boot-menu">
+      <div>
+        <div class="item-text">Se muestra el menú de selección de pista con el minimapa</div>
+        <div class="item-note">Debe verse la pista dibujada en el minimapa de la derecha.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="boot-track-names">
+      <div>
+        <div class="item-text">El nombre de la pista aparece al pie del menú (ej. "PISTA 1/18: CLÁSICO")</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="boot-track-change">
+      <div>
+        <div class="item-text">Las flechas ← → cambian de pista y el minimapa se actualiza</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════ CLASIFICACIÓN ══ -->
+  <div class="section">
+    <div class="section-title">Clasificación y Largada</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="quali-screen">
+      <div>
+        <div class="item-text">Aparece la pantalla de selección de neumático antes de clasificar</div>
+        <div class="item-note">Debe mostrar los 6 compuestos con sus barras de stats.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="quali-lap">
+      <div>
+        <div class="item-text">La vuelta de clasificación funciona y registra el tiempo</div>
+        <div class="item-note">Al cruzar la línea se guarda el tiempo de vuelta.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="start-lights">
+      <div>
+        <div class="item-text">El semáforo muestra las 5 luces rojas y luego apaga</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="start-launch-control">
+      <div>
+        <div class="item-text">Mantener ↑ en zona verde durante el semáforo da salida cohete</div>
+        <div class="item-note">Debe aparecer el texto "SALIDA COHETE" o similar en el HUD.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="start-rivals-on-grid">
+      <div>
+        <div class="item-text">Los rivales aparecen en la parrilla detrás del jugador</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════ HUD ══════ -->
+  <div class="section">
+    <div class="section-title">HUD durante la carrera</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-position">
+      <div>
+        <div class="item-text">Se muestra el panel de posiciones con nombres de pilotos</div>
+        <div class="item-note">Ej. "1 Max Verstappen", "2 TÚ". Verificar que los nombres no sean "Piloto 1", "Piloto 2".</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-hp-bar">
+      <div>
+        <div class="item-text">La barra de VIDA aparece en la esquina inferior derecha</div>
+        <div class="item-note">Debe mostrar "VIDA 100" al inicio. Chocar contra un rival debe reducirla.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-tire-bar">
+      <div>
+        <div class="item-text">La barra de desgaste de neumático aparece en la esquina inferior izquierda</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-tire-temp">
+      <div>
+        <div class="item-text">La barra de temperatura de neumático cambia de color (azul frío → blanco OK → rojo caliente)</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-lap-counter">
+      <div>
+        <div class="item-text">El contador de vuelta avanza correctamente (Vuelta 1/6, 2/6...)</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-nitro-bar">
+      <div>
+        <div class="item-text">La barra de ERS/Nitro se consume al presionar Espacio y se recarga sola</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="hud-drs">
+      <div>
+        <div class="item-text">El indicador DRS aparece y se activa con E en zona DRS</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ FÍSICA ═════ -->
+  <div class="section">
+    <div class="section-title">Física y controles</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="physics-steering">
+      <div>
+        <div class="item-text">← y → giran el auto con respuesta proporcional a la velocidad</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="physics-grass">
+      <div>
+        <div class="item-text">Salir al pasto frena el auto y aumenta el desgaste</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="physics-collision">
+      <div>
+        <div class="item-text">Chocar con un rival reduce la barra de VIDA y aparece un mensaje de radio</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="physics-handbrake">
+      <div>
+        <div class="item-text">Shift / Z activa el freno de mano (el auto pierde agarre lateralmente)</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ BOXES ══════ -->
+  <div class="section">
+    <div class="section-title">Boxes</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="pit-entry">
+      <div>
+        <div class="item-text">Meterse al carril derecho antes de la meta activa la entrada a boxes</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="pit-minigame">
+      <div>
+        <div class="item-text">Aparece el minijuego de parada (barra con zona verde) durante el pit stop</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="pit-tire-change">
+      <div>
+        <div class="item-text">Al salir de boxes el neumático está nuevo (desgaste = 0, temperatura = fría)</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="pit-hp-repair">
+      <div>
+        <div class="item-text">Si la barra de VIDA estaba baja, se repara al salir de boxes</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════ PISTAS CLAVE ═══ -->
+  <div class="section">
+    <div class="section-title">Pistas clave</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="track-01-classic">
+      <div>
+        <div class="item-text">Pista 1 (Clásico): se ve el pasto verde, sky de día, minimapa correcto</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="track-11-bridge">
+      <div>
+        <div class="item-text">Pista 11 (Colinas doradas / Suzuka): se ve el puente en el cruce figura-8</div>
+        <div class="item-note">El auto pasa POR DEBAJO del puente en un tramo. Si no se ve el puente, hay un bug.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="track-17-coastal-bridge">
+      <div>
+        <div class="item-text">Pista 17 (Acantilado del Túnel): se ve el puente colgante sobre el mar y el túnel</div>
+        <div class="item-note">Debe verse el océano debajo del puente. Las torres de suspensión deben ser visibles.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="track-18-night">
+      <div>
+        <div class="item-text">Pista 18 (Marina Nocturna): sky nocturno con estrellas visibles</div>
+        <div class="item-note">Presionar K activa las líneas de constelaciones.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="track-tunnel">
+      <div>
+        <div class="item-text">En pistas con túnel (ej. 16 Costa Esmeralda): se oscurece la pantalla al entrar</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════ CÁMARAS ════════ -->
+  <div class="section">
+    <div class="section-title">Cámaras (tecla V)</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="cam-chase">
+      <div>
+        <div class="item-text">Cámara 1 (trasera): vista pseudo-3D normal desde detrás del auto</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="cam-front">
+      <div>
+        <div class="item-text">Cámara 2 (frontal): vista desde el frente mirando hacia atrás</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="cam-topdown">
+      <div>
+        <div class="item-text">Cámara 4 (cenital): vista aérea desde arriba con la pista visible</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="cam-free">
+      <div>
+        <div class="item-text">Cámara 6 (libre): raycasting de suelo con textura de pista visible</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════ FIN DE CARRERA ═ -->
+  <div class="section">
+    <div class="section-title">Fin de carrera y persistencia</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="end-results">
+      <div>
+        <div class="item-text">Al terminar las 6 vueltas aparece la pantalla de resultados con el puesto final</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="end-driver-names-results">
+      <div>
+        <div class="item-text">La pantalla de resultados muestra los nombres reales de los pilotos (ej. "Max Verstappen"), no "Piloto 1"</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="end-best-lap-saved">
+      <div>
+        <div class="item-text">La mejor vuelta se guarda: al volver al menú y cambiar de pista y volver, el tiempo persiste</div>
+        <div class="item-note">Se guarda en localStorage. Verificar abriendo DevTools → Application → Local Storage.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="end-credits">
+      <div>
+        <div class="item-text">Los créditos ganados se muestran y se suman al total</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ CAMPEONATO ════ -->
+  <div class="section">
+    <div class="section-title">Campeonato (tecla C en el menú)</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="champ-starts">
+      <div>
+        <div class="item-text">Al presionar C se inicia el campeonato y la primera carrera comienza</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="champ-standings">
+      <div>
+        <div class="item-text">La tabla de campeonato muestra los puntos acumulados con nombres de pilotos</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="champ-points">
+      <div>
+        <div class="item-text">Los puntos se asignan correctamente (25 al ganador, 18 al 2°, etc.)</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ══════════════════════════════════════════════ AUDIO ══════ -->
+  <div class="section">
+    <div class="section-title">Audio</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="audio-engine">
+      <div>
+        <div class="item-text">Se escucha el sonido del motor (sube de tono al acelerar)</div>
+        <div class="item-note">El audio se activa al presionar cualquier tecla por primera vez.</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="audio-skid">
+      <div>
+        <div class="item-text">Se escucha un sonido de derrape al entrar al pasto o sobregirar</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="audio-crash">
+      <div>
+        <div class="item-text">Se escucha un golpe al colisionar con un rival</div>
+      </div>
+    </label>
+  </div>
+
+  <!-- ═══════════════════════════════════════════ MEJORAS ══════ -->
+  <div class="section">
+    <div class="section-title">Mejoras (tecla U en el menú)</div>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="upgrades-screen">
+      <div>
+        <div class="item-text">La pantalla de mejoras muestra los 5 upgrades con niveles y precios</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="upgrades-buy">
+      <div>
+        <div class="item-text">Comprar una mejora descuenta los créditos y sube el nivel</div>
+      </div>
+    </label>
+
+    <label class="check-item">
+      <input type="checkbox" data-id="upgrades-persist">
+      <div>
+        <div class="item-text">Las mejoras compradas persisten al recargar la página</div>
+        <div class="item-note">Se guardan en localStorage.</div>
+      </div>
+    </label>
+  </div>
+
+  <div class="actions">
+    <button onclick="resetAll()">↺ Reiniciar todos</button>
+    <button onclick="checkAll()">✓ Marcar todos</button>
+    <button class="danger" onclick="clearStorage()">✕ Borrar localStorage del juego</button>
+  </div>
+
+  <div class="all-done-message" id="allDoneMessage">
+    ✓ TODOS LOS ÍTEMS VERIFICADOS — build limpio
+  </div>
+
+<script>
+  const STORAGE_KEY = 'f1_smoke_test_checks';
+
+  function getAllCheckboxes() {
+    return Array.from(document.querySelectorAll('input[type="checkbox"]'));
+  }
+
+  function saveState() {
+    const checked = {};
+    getAllCheckboxes().forEach(checkbox => {
+      checked[checkbox.dataset.id] = checkbox.checked;
+    });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(checked));
+  }
+
+  function loadState() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return;
+    const checked = JSON.parse(saved);
+    getAllCheckboxes().forEach(checkbox => {
+      if (checked[checkbox.dataset.id]) {
+        checkbox.checked = true;
+        checkbox.closest('.check-item').classList.add('checked');
+      }
+    });
+  }
+
+  function updateProgress() {
+    const allCheckboxes = getAllCheckboxes();
+    const totalItems = allCheckboxes.length;
+    const checkedItems = allCheckboxes.filter(checkbox => checkbox.checked).length;
+    const percentComplete = totalItems > 0 ? (checkedItems / totalItems) * 100 : 0;
+
+    document.getElementById('progressFill').style.width = percentComplete + '%';
+    document.getElementById('progressLabel').textContent =
+      checkedItems + ' / ' + totalItems + ' completados';
+
+    const allDoneMessage = document.getElementById('allDoneMessage');
+    allDoneMessage.style.display = (checkedItems === totalItems && totalItems > 0) ? 'block' : 'none';
+  }
+
+  function resetAll() {
+    getAllCheckboxes().forEach(checkbox => {
+      checkbox.checked = false;
+      checkbox.closest('.check-item').classList.remove('checked');
+    });
+    saveState();
+    updateProgress();
+  }
+
+  function checkAll() {
+    getAllCheckboxes().forEach(checkbox => {
+      checkbox.checked = true;
+      checkbox.closest('.check-item').classList.add('checked');
+    });
+    saveState();
+    updateProgress();
+  }
+
+  function clearStorage() {
+    const gameKeys = Object.keys(localStorage).filter(key => key.startsWith('f1') && key !== STORAGE_KEY);
+    gameKeys.forEach(key => localStorage.removeItem(key));
+    alert('localStorage del juego borrado (' + gameKeys.length + ' entradas). El smoke test no fue modificado.');
+  }
+
+  // Listener por delegación: un solo handler para todos los checkboxes
+  document.addEventListener('change', function(event) {
+    const checkbox = event.target;
+    if (checkbox.type !== 'checkbox') return;
+
+    const checkItem = checkbox.closest('.check-item');
+    if (checkbox.checked) {
+      checkItem.classList.add('checked');
+    } else {
+      checkItem.classList.remove('checked');
+    }
+    saveState();
+    updateProgress();
+  });
+
+  // Inicializar al cargar
+  loadState();
+  updateProgress();
+</script>
+
+</body>
+</html>
