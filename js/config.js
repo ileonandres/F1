@@ -142,7 +142,7 @@ export const UPGRADE_COSTS = [250, 500, 900];
 export const DRIVER_NAMES = [
   'Kimi Antonelli', 'Max Verstappen', 'George Russell', 'Lewis Hamilton', 'Lando Norris',
   'Charles Leclerc', 'Oscar Piastri', 'Isack Hadjar', 'Liam Lawson', 'Pierre Gasly',
-  'Alexander Lindblad', 'Fernando Colapinto', 'Oliver Bearman', 'Gabriel Bortoleto', 'Nico Hülkenberg',
+  'Arvid Lindblad', 'Franco Colapinto', 'Oliver Bearman', 'Gabriel Bortoleto', 'Nico Hülkenberg',
   'Carlos Sainz', 'Esteban Ocon', 'Fernando Alonso', 'Alex Albon', 'Lance Stroll',
   'Valtteri Bottas', 'Sergio Pérez'
 ];
