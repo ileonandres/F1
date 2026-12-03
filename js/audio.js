@@ -177,6 +177,12 @@ export const soundEngine = {
     this.noise(0.35, 0.5, 500);
     this.beep(90, 0.25, 'sawtooth', 0.25, 40);
   },
+  blowout() {
+    // Reventón de neumático: explosión seca seguida de golpeteo grave
+    this.noise(0.18, 0.7, 320);
+    this.beep(55, 0.4, 'sawtooth', 0.35, 28);
+    setTimeout(() => this.noise(0.25, 0.3, 180), 160);
+  },
   coin() {
     this.beep(880, 0.08, 'square', 0.12);
     setTimeout(() => this.beep(1320, 0.12, 'square', 0.12), 70);

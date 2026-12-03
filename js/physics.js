@@ -305,9 +305,13 @@ export function stepSimulation(dt) {
 
   if (race.tireWear >= 0.98 && !race.puncture && !race.isQualifying) {
     race.puncture = true;
+    race.hitFlash = 1.2;
+    race.visualRoll += (Math.random() < 0.5 ? 1 : -1) * 0.35;
+    emitTireSmoke(18);
+    emitSparks(12);
     race.banner = { timer: 3.2, text: '¡PINCHAZO!', sub: 'Velocidad limitada · entra a boxes', color: '#ff3b30' };
     sendRadio('¡Neumático pinchado! Entra a boxes ahora');
-    soundEngine.warn();
+    soundEngine.blowout();
   }
 
   const grip =
