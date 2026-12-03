@@ -154,10 +154,37 @@ export function damageRival(rival, damageAmount) {
     spawnTrackHazard(rival.trackPos, rival.x, 'debris');
     rival.out = true;
     rival.trackPos = -1e9;
-    const rivalIndex = gameState.race.cars.indexOf(rival);
+
+    const race = gameState.race;
+    const rivalIndex = race.cars.indexOf(rival);
     const driverName = DRIVER_NAMES[rivalIndex] || 'Un rival';
     showPopup(driverName + ' abandonó por daños', '#ff9d5c');
     sendRadio(driverName + ' fuera de carrera por choque');
+
+    // Si el Safety Car no se usó todavía, o pasaron más de 60s desde el último, el accidente lo dispara
+    const timeSinceLastSc = race.totalTime - (race.scLastEndTime || 0);
+    const canTriggerSc = !race.scTriggered || timeSinceLastSc > 60;
+    if (race && canTriggerSc && !race.isQualifying) {
+      race.scTriggered = true;
+      setTimeout(() => {
+        if (!race.over) {
+          race.safetyCarTimer = 18 + Math.random() * 5;
+          race.radioFlags.scFollow = false;
+          race.safetyCarAge = 0;
+          race.safetyCarSide = Math.random() < 0.5 ? -1 : 1;
+          race.safetyCarSeen = false;
+          race.safetyCarAlpha = 0;
+          race.safetyCarX = 2.4;
+          race.banner = {
+            timer: 5,
+            text: '¡SAFETY CAR!',
+            sub: 'Accidente: ' + driverName + ' · límite 150 km/h',
+            color: '#ffd400'
+          };
+          soundEngine.warn();
+        }
+      }, 3000);
+    }
   }
 }
 

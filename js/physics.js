@@ -724,7 +724,7 @@ export function stepSimulation(dt) {
     victim.out = true;
     victim.trackPos = -1e9;
 
-    race.safetyCarTimer = 30 + Math.random() * 6;
+    race.safetyCarTimer = 20 + Math.random() * 5;
     race.radioFlags.scFollow = false;
     race.safetyCarAge = 0;
     race.safetyCarSide = Math.random() < 0.5 ? -1 : 1;
@@ -772,6 +772,7 @@ export function stepSimulation(dt) {
 
     if (race.safetyCarTimer <= 0) {
       race.safetyCarTimer = 0;
+      race.scLastEndTime = race.totalTime;
       race.cars.forEach(o => { o.scTargetPos = undefined; });
       race.banner = { timer: 3.5, text: 'BANDERA VERDE', sub: '¡A correr!', color: '#3ddc5a' };
       soundEngine.go();
