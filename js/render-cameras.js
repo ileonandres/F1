@@ -1447,6 +1447,11 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
         drawPolygon([[p.x1 - p.w1 * 1.18, p.y1], [p.x2 - p.w2 * 1.18, p.y2], [p.x2 + p.w2 * 1.18, p.y2 + thick2], [p.x1 + p.w1 * 1.18, p.y1 + thick1]], '#484e5a');
         drawPolygon([[p.x1 - p.w1 * 1.18, p.y1 + thick1], [p.x2 - p.w2 * 1.18, p.y2 + thick2], [p.x2 + p.w2 * 1.18, p.y2 + thick2], [p.x1 + p.w1 * 1.18, p.y1 + thick1]], '#3a3f4a');
       } else {
+        // Fondo sólido que tapa el horizonte en toda la banda del puente antes de dibujar columnas
+        if (yGround1 > p.y1) {
+          ctx.fillStyle = '#3a3e48';
+          ctx.fillRect(p.x1 - p.w1 * 1.19, p.y1, (p.w1 * 2.38), yGround1 - p.y1);
+        }
         // Sombra sobre el agua/suelo, pilares con zapata y viga cajón del puente
         drawQuad(p.x1 + p.w1 * 0.45, yGround1, p.w1 * 1.25, p.x2 + p.w2 * 0.45, yGround2, p.w2 * 1.25, 'rgba(0,0,0,0.34)');
         if (p.i % 16 === 0 && yGround1 > p.y1) {

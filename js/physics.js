@@ -243,22 +243,11 @@ export function stepSimulation(dt) {
     race.playerX > 0.97 + 0.18 * pitRamp &&
     race.playerX < 1.05 + 1.03 * pitRamp;
 
-  let activeSecondaryExit = null;
-  if (!race.isQualifying && race.cameraDir > 0 && race.playerX > 1.02) {
-    for (const exit of trackGeometry.pitExits) {
-      const exitOff = (currentSeg - exit.start + totalSegments) % totalSegments;
-      if (exitOff >= 0 && exitOff < exit.length) {
-        activeSecondaryExit = { exit, exitOff };
-        break;
-      }
-    }
-  }
-
   if (!inPitWindow) race.pitDone = false;
   if (!inPitWindow || race.playerX < 1.05) race.inPit = false;
   else if (insidePitLane) race.inPit = true;
 
-  if (race.inPit || activeSecondaryExit) {
+  if (race.inPit) {
     if (race.speed > MAX_SPEED * 0.35) race.speed -= MAX_SPEED * 1.4 * dt;
   } else if (Math.abs(race.playerX) > 1 && race.speed > MAX_SPEED / 4) {
     race.speed -= MAX_SPEED * 0.7 * (1 - 0.15 * upgrades.sus) * dt;
@@ -475,19 +464,6 @@ export function stepSimulation(dt) {
   // 12. Entrada automática a boxes
   if (race.inPit && pitOffset > PIT_LANE_LENGTH - 35) {
     race.playerX += (0.9 - race.playerX) * Math.min(1, dt * 4);
-  }
-  if (activeSecondaryExit && activeSecondaryExit.exitOff >= 18 && race.playerX > 1.12) {
-    race.pos = ((pitEntry + 138) % totalSegments) * SEGMENT_LENGTH;
-    race.playerX = 1.45;
-    race.inPit = true;
-    race.pitDone = true;
-    race.speed = 0;
-    gameState.inMenu = true;
-    gameState.inPitMenu = true;
-    soundEngine.pit();
-    gameState.selectedTireIdx = TIRE_COMPOUNDS.indexOf(tire);
-    sendRadio('Entraste al box: cambia gomas o retira el auto');
-    return;
   }
   if (race.inPit && !race.pitDone && pitOffset >= 138 && pitOffset <= 142 && !race.isQualifying) {
     race.pitDone = true;
