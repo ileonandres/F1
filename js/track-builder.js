@@ -292,46 +292,10 @@ export function buildTrackGeometry(trackIndex) {
   straightRuns.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
   straightRuns.slice(0, 2).forEach(zone => drsZones.push(zone));
 
-  // 5. Salidas secundarias a boxes
-  const tunnelRange = track.tunnelRange;
   pitExits.length = 0;
-  const exitLength = 56;
-  const isValidExitStart = startSeg => {
-    for (let k = -10; k <= exitLength + 10; k++) {
-      const segIdx = wrapSegmentIndex(startSeg + k, totalSegments);
-      const bridgeInfo = getBridgeSegmentInfo(segIdx, track);
-      if (bridgeInfo.isOpenSpan || bridgeInfo.isRamp || Math.abs(elevations[segIdx] || 0) > 650) return false;
-      if (tunnelRange && segIdx >= tunnelRange[0] - 15 && segIdx <= tunnelRange[1] + 15) return false;
-      const pitOff = wrapSegmentIndex(segIdx - gameState.pitEntrySegment, totalSegments);
-      if (pitOff < PIT_LANE_LENGTH + 40 || pitOff > totalSegments - 40) return false;
-    }
-    return true;
-  };
 
-  for (const fraction of [0.24, 0.5, 0.74]) {
-    const targetSeg = Math.floor(totalSegments * fraction);
-    for (let step = 0; step < 420; step += 12) {
-      let placed = false;
-      for (const dir of [1, -1]) {
-        const candidate = wrapSegmentIndex(targetSeg + dir * step, totalSegments);
-        if (isValidExitStart(candidate)) {
-          const overlapsExisting = pitExits.some(ex => Math.abs(ex.start - candidate) < 180);
-          if (!overlapsExisting) {
-            pitExits.push({
-              start: candidate,
-              end: (candidate + exitLength) % totalSegments,
-              length: exitLength
-            });
-            placed = true;
-            break;
-          }
-        }
-      }
-      if (placed) break;
-    }
-  }
-
-  // 6. Decoración lateral (evitando túneles, puentes altos y entradas a boxes)
+  // 5. Decoración lateral (evitando túneles, puentes altos y entradas a boxes)
+  const tunnelRange = track.tunnelRange;
   decorations.length = 0;
   for (let i = 0; i < totalSegments; i++) {
     const items = [];

@@ -318,12 +318,12 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
     for (const seg of bridgeSegs) {
       const { idx1, deck1, deck2, ground1, ground2, z, h1, info } = seg;
       const isAlt = Math.floor(idx1 / 3) % 2;
-      const fadeAlpha = z > 200 ? Math.max(0, 1 - (z - 200) / 80) : 1;
+      const fadeAlpha = z > 600 ? Math.max(0, 1 - (z - 600) / 300) : 1;
       if (fadeAlpha <= 0.02) continue;
 
       ctx.save();
-      ctx.globalAlpha = fadeAlpha;
 
+      // Sombra bajo el puente: semitransparente siempre
       drawQuad(
         ground1.sx + ground1.w * 0.4, ground1.sy, ground1.w * 1.2,
         ground2.sx + ground2.w * 0.4, ground2.sy, ground2.w * 1.2,
@@ -349,14 +349,29 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
           [deck1.sx + deck1.w * 1.15, ground1.sy],
           [deck1.sx - deck1.w * 1.15, ground1.sy]
         ], '#383d46');
-      } else if (h1 > 220 && idx1 % 18 === 0) {
-        for (const sideDir of [-0.95, 0.95]) {
-          const pillarW = Math.max(2.5, deck1.w * 0.16);
-          const pillarH = Math.max(0, ground1.sy - deck1.sy);
-          ctx.fillStyle = '#525660';
-          ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW / 2, deck1.sy, pillarW, pillarH);
-          ctx.fillStyle = '#707684';
-          ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW * 0.75, ground1.sy - Math.max(2, pillarW * 0.45), pillarW * 1.5, Math.max(2, pillarW * 0.45));
+      } else if (h1 > 220) {
+        // Fondo sólido que tapa el horizonte entre el tablero y el suelo
+        drawPolygon([
+          [deck1.sx - deck1.w * 1.18, deck1.sy],
+          [deck2.sx - deck2.w * 1.18, deck2.sy],
+          [deck2.sx + deck2.w * 1.18, deck2.sy],
+          [deck1.sx + deck1.w * 1.18, deck1.sy],
+          [deck1.sx + deck1.w * 1.18, ground1.sy],
+          [deck2.sx + deck2.w * 1.18, ground2.sy],
+          [deck2.sx - deck2.w * 1.18, ground2.sy],
+          [deck1.sx - deck1.w * 1.18, ground1.sy]
+        ], '#3a3e48');
+
+        // Pilares cada 18 segmentos encima del fondo
+        if (idx1 % 18 === 0) {
+          for (const sideDir of [-0.95, 0.95]) {
+            const pillarW = Math.max(2.5, deck1.w * 0.16);
+            const pillarH = Math.max(0, ground1.sy - deck1.sy);
+            ctx.fillStyle = '#525660';
+            ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW / 2, deck1.sy, pillarW, pillarH);
+            ctx.fillStyle = '#707684';
+            ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW * 0.75, ground1.sy - Math.max(2, pillarW * 0.45), pillarW * 1.5, Math.max(2, pillarW * 0.45));
+          }
         }
       }
 
