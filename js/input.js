@@ -195,8 +195,158 @@ export function setupInput() {
     gameState.keys[event.key.toLowerCase()] = 0;
   };
 
-  const handleTouch = event => {
+  const getCanvasCoords = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    return [
+      ((clientX - rect.left) / rect.width) * CANVAS_WIDTH,
+      ((clientY - rect.top) / rect.height) * CANVAS_HEIGHT
+    ];
+  };
+
+  // Maneja toques de celular y clics de mouse en menús y botones del HUD
+  const handlePointerTap = (tx, ty) => {
     const race = gameState.race;
+
+    if (gameState.askingQuali) {
+      if (ty > 120 && ty < 250) {
+        if (tx < CANVAS_WIDTH / 2) startQualifying();
+        else skipQualifying();
+      }
+      return true;
+    }
+    if (gameState.showingQualiGrid) {
+      startRaceFromGrid();
+      return true;
+    }
+    if (gameState.showingStandings) {
+      if (gameState.championship.finished && gameState.championship.rank === 1 && !gameState.championCeremonyDone) {
+        gameState.championCeremonyDone = true;
+        return true;
+      }
+      if (gameState.championship.finished) gameState.championship = null;
+      initSession();
+      return true;
+    }
+    if (gameState.inShop) {
+      if (ty > CANVAS_HEIGHT - 24) {
+        gameState.inShop = false;
+        return true;
+      }
+      const idx = Math.floor((ty - 50) / 40);
+      if (idx >= 0 && idx < 5) {
+        gameState.shopSelection = idx;
+        buyUpgrade(idx);
+      }
+      return true;
+    }
+    if (gameState.inMenu) {
+      if (!gameState.inPitMenu && tx > CANVAS_WIDTH - 108 && ty < 34) {
+        gameState.inShop = true;
+        return true;
+      }
+      if (gameState.menuStage && !gameState.inPitMenu) {
+        if (ty > 276) {
+          gameState.menuStage = 0;
+          return true;
+        }
+        if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
+        return true;
+      }
+      if (gameState.inPitMenu) {
+        if (ty >= 256) {
+          retireInPits();
+          return true;
+        }
+        if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
+        return true;
+      }
+      if (tx < 120 && ty > 28 && ty < 44) {
+        soundEngine.enabled = !soundEngine.enabled;
+        return true;
+      }
+      if (!gameState.inPitMenu && !gameState.menuStage && gameState.unlockedCategories > 1 && tx > CANVAS_WIDTH - 140 && ty >= 32 && ty <= 66) {
+        switchCategory();
+        return true;
+      }
+      if (tx < 120 && ty > 44 && ty < 110) {
+        if (gameState.championship) gameState.championship = null;
+        else {
+          const modeCount = getChampionshipLengthsForCategory(gameState.activeCategoryIndex).length + 1;
+          gameState.gameMode = (gameState.gameMode + 1) % modeCount;
+        }
+        return true;
+      }
+
+      // Grilla táctil de pistas (2 filas de hasta 10)
+      if (ty >= 238 && ty <= 274) {
+        const cols = 10;
+        const cellW = 26;
+        const gridStartX = CANVAS_WIDTH / 2 - (cols * cellW) / 2;
+        const col = Math.floor((tx - gridStartX) / cellW);
+        const row = ty >= 256 ? 1 : 0;
+        const pickedIdx = row * cols + col;
+        if (col >= 0 && col < cols && pickedIdx < gameState.unlockedTracks && !gameState.championship && gameState.forcedTrackIndex == null) {
+          switchTrack(pickedIdx - gameState.trackIndex);
+        }
+        return true;
+      }
+
+      if (ty > 85 && ty < 155 && tx < 90) {
+        switchTrack(-1);
+        return true;
+      }
+      if (ty > 85 && ty < 155 && tx > 390) {
+        switchTrack(1);
+        return true;
+      }
+      if (ty > 28 && ty < 220) {
+        startChampionshipOrEnterTireMenu();
+        return true;
+      }
+      return true;
+    }
+
+    if (gameState.paused) {
+      gameState.paused = false;
+      if (ty > CANVAS_HEIGHT * 0.6) initSession();
+      return true;
+    }
+    if (race.pitStopTimer > 0) {
+      race.pitHit = true;
+      return true;
+    }
+    if (race.over) {
+      if (gameState.championship) {
+        gameState.championCeremonyDone = false;
+        gameState.showingStandings = true;
+        if (gameState.championship.finished && gameState.championship.rank === 1) soundEngine.champion();
+      } else {
+        initSession();
+      }
+      return true;
+    }
+    if (ty < 24 && tx > 180 && tx < 330) {
+      cycleCameraMode();
+      return true;
+    }
+    if (ty < 24 && tx < 90) {
+      race.drsRequested = true;
+      return true;
+    }
+    if (ty < 24 && tx > CANVAS_WIDTH - 46) {
+      gameState.paused = !gameState.paused;
+      return true;
+    }
+    return false;
+  };
+
+  canvas.addEventListener('mousedown', event => {
+    soundEngine.init();
+    const [tx, ty] = getCanvasCoords(event.clientX, event.clientY);
+    handlePointerTap(tx, ty);
+  });
+
+  const handleTouch = event => {
     const keys = gameState.keys;
     soundEngine.init();
     event.preventDefault();
@@ -205,140 +355,37 @@ export function setupInput() {
     const touches = [...event.touches];
 
     if (event.type === 'touchstart' && touches.length === 1) {
-      const touch = touches[0];
-      const tx = ((touch.clientX - rect.left) / rect.width) * CANVAS_WIDTH;
-      const ty = ((touch.clientY - rect.top) / rect.height) * CANVAS_HEIGHT;
-
-      if (gameState.askingQuali) {
-        if (ty > 120 && ty < 250) {
-          if (tx < CANVAS_WIDTH / 2) startQualifying();
-          else skipQualifying();
-        }
-        return;
-      }
-      if (gameState.showingQualiGrid) {
-        startRaceFromGrid();
-        return;
-      }
-      if (gameState.showingStandings) {
-        if (gameState.championship.finished && gameState.championship.rank === 1 && !gameState.championCeremonyDone) {
-          gameState.championCeremonyDone = true;
-          return;
-        }
-        if (gameState.championship.finished) gameState.championship = null;
-        initSession();
-        return;
-      }
-      if (gameState.inShop) {
-        if (ty > CANVAS_HEIGHT - 24) {
-          gameState.inShop = false;
-          return;
-        }
-        const idx = Math.floor((ty - 50) / 40);
-        if (idx >= 0 && idx < 5) {
-          gameState.shopSelection = idx;
-          buyUpgrade(idx);
-        }
-        return;
-      }
-      if (gameState.inMenu) {
-        if (!gameState.inPitMenu && tx > CANVAS_WIDTH - 108 && ty < 34) {
-          gameState.inShop = true;
-          return;
-        }
-        if (gameState.menuStage && !gameState.inPitMenu) {
-          if (ty > 276) {
-            gameState.menuStage = 0;
-            return;
-          }
-          if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
-          return;
-        }
-        if (gameState.inPitMenu) {
-          if (ty >= 256) {
-            retireInPits();
-            return;
-          }
-          if (ty > 70 && ty < 252) selectTire(Math.min(5, Math.max(0, Math.floor(tx / 80))));
-          return;
-        }
-        if (tx < 120 && ty > 28 && ty < 44) {
-          soundEngine.enabled = !soundEngine.enabled;
-          return;
-        }
-        if (!gameState.inPitMenu && !gameState.menuStage && gameState.unlockedCategories > 1 && tx > CANVAS_WIDTH - 140 && ty >= 32 && ty <= 66) {
-          switchCategory();
-          return;
-        }
-        if (tx < 120 && ty > 44 && ty < 110) {
-          if (gameState.championship) gameState.championship = null;
-          else {
-            const modeCount = getChampionshipLengthsForCategory(gameState.activeCategoryIndex).length + 1;
-            gameState.gameMode = (gameState.gameMode + 1) % modeCount;
-          }
-          return;
-        }
-
-        // Grilla táctil de pistas (2 filas de hasta 10)
-        if (ty >= 238 && ty <= 274) {
-          const cols = 10;
-          const cellW = 26;
-          const gridStartX = CANVAS_WIDTH / 2 - (cols * cellW) / 2;
-          const col = Math.floor((tx - gridStartX) / cellW);
-          const row = ty >= 256 ? 1 : 0;
-          const pickedIdx = row * cols + col;
-          if (col >= 0 && col < cols && pickedIdx < gameState.unlockedTracks && !gameState.championship && gameState.forcedTrackIndex == null) {
-            switchTrack(pickedIdx - gameState.trackIndex);
-          }
-          return;
-        }
-
-        if (ty > 85 && ty < 155 && tx < 90) {
-          switchTrack(-1);
-          return;
-        }
-        if (ty > 85 && ty < 155 && tx > 390) {
-          switchTrack(1);
-          return;
-        }
-        if (ty > 28 && ty < 220) {
-          startChampionshipOrEnterTireMenu();
-          return;
-        }
-        return;
-      }
-
-      if (race.pitStopTimer > 0) {
-        race.pitHit = true;
-        return;
-      }
-      if (race.over) {
-        if (gameState.championship) {
-          gameState.championCeremonyDone = false;
-          gameState.showingStandings = true;
-          if (gameState.championship.finished && gameState.championship.rank === 1) soundEngine.champion();
-        } else {
-          initSession();
-        }
-        return;
-      }
-      if (ty < 24 && tx > 180 && tx < 330) {
-        cycleCameraMode();
-        return;
-      }
-      if (ty < 24 && tx < 90) {
-        race.drsRequested = true;
-        return;
-      }
+      const [tx, ty] = getCanvasCoords(touches[0].clientX, touches[0].clientY);
+      if (handlePointerTap(tx, ty)) return;
     }
 
+    // Layout táctil:
+    // ┌─────────────────────────────┐
+    // │      ZONA SUPERIOR          │  → acelerar (tt)
+    // │        (50% alto)           │
+    // ├─────────────┬───────────────┤
+    // │ IZQUIERDA   │   DERECHA     │  → girar
+    // │  (mitad inf)│  (mitad inf)  │
+    // └─────────────┴───────────────┘
+    // Dos dedos en zona inferior = freno de mano (hb)
+
     keys.tl = keys.tr = keys.tt = keys.hb = 0;
-    if (touches.length >= 2) keys.hb = 1;
-    touches.forEach(touch => {
+
+    const bottomTouches = touches.filter(t => {
+      const fy = (t.clientY - rect.top) / rect.height;
+      return fy >= 0.5;
+    });
+    const topTouches = touches.filter(t => {
+      const fy = (t.clientY - rect.top) / rect.height;
+      return fy < 0.5;
+    });
+
+    if (topTouches.length >= 1) keys.tt = 1;
+    if (bottomTouches.length >= 2) keys.hb = 1;
+
+    bottomTouches.forEach(touch => {
       const fx = (touch.clientX - rect.left) / rect.width;
-      const fy = (touch.clientY - rect.top) / rect.height;
-      if (fy < 0.35) keys.tt = 1;
-      else if (fx < 0.5) keys.tl = 1;
+      if (fx < 0.5) keys.tl = 1;
       else keys.tr = 1;
     });
   };

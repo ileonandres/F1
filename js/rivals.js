@@ -83,7 +83,7 @@ export function updateRival(rival, playerProgress, dt) {
   const totalSegments = gameState.totalSegments;
   const trackLength = gameState.trackLength;
 
-  // Auto accidentado en pista: la grúa lo lleva lentamente hacia el costado y luego desaparece
+  // Auto accidentado en pista: la grúa lo lleva lentamente hacia el costado
   if (rival.out) {
     if (rival.wreckTimer > 0) {
       rival.wreckTimer -= dt;
@@ -92,12 +92,6 @@ export function updateRival(rival, playerProgress, dt) {
       if (rival.wreckTimer < 20) {
         const exitDirection = rival.wreckAngle >= 0 ? 1 : -1;
         rival.x = (rival.x || 0) + exitDirection * 0.4 * dt;
-      }
-
-      // Cuando sale completamente de pista o expira el timer, desaparece
-      if (rival.wreckTimer <= 0 || Math.abs(rival.x || 0) > 2.8) {
-        rival.wreckTimer = 0;
-        rival.trackPos = -1e9;
       }
     }
     return;
@@ -109,6 +103,7 @@ export function updateRival(rival, playerProgress, dt) {
     if (rival.pitTimer <= 0) {
       rival.pitTimer = 0;
       rival.wear = 0;
+      rival.puncture = false;
       rival.hp = Math.min(RIVAL_MAX_HP, (rival.hp ?? RIVAL_MAX_HP) + 40);
       rival.tireIdx = race.rain ? 5 : (2 + Math.floor(Math.random() * 2));
     }
@@ -122,7 +117,9 @@ export function updateRival(rival, playerProgress, dt) {
     trackGeometry.drsZones.some(zone => segIdx >= zone[0] && segIdx <= zone[1]);
   rival.drsActive = inDrsZone && ((Math.floor(rival.trackPos / 3000) + race.cars.indexOf(rival)) % 3 === 0);
 
-  const targetSpeed = computeRivalTargetSpeed(rival, playerProgress) * (rival.slowTimer > 0 ? 0.6 : 1);
+  const targetSpeed = rival.retiringAux
+    ? Math.min(computeRivalTargetSpeed(rival, playerProgress), MAX_SPEED * 0.45)
+    : computeRivalTargetSpeed(rival, playerProgress) * (rival.slowTimer > 0 ? 0.6 : 1);
   if (rival.currentSpeed === undefined) rival.currentSpeed = targetSpeed;
 
   rival.currentSpeed += Math.max(
@@ -130,6 +127,24 @@ export function updateRival(rival, playerProgress, dt) {
     Math.min((MAX_SPEED / 3.9) * (rival.accelFactor || 1) * dt, targetSpeed - rival.currentSpeed)
   );
   rival.trackPos += rival.currentSpeed * dt;
+
+  // Accidente leve: el auto sigue despacio y sale por la próxima salida auxiliar sin SC ni grúa
+  if (rival.retiringAux && !race.isQualifying) {
+    for (const aux of trackGeometry.auxExits) {
+      const offAux = (segIdx - aux.start + totalSegments) % totalSegments;
+      if (offAux >= 4 && offAux < aux.length) {
+        rival.x += (aux.side * 1.65 - rival.x) * Math.min(1, dt * 3.2);
+        if (Math.abs(rival.x) > 1.35) {
+          rival.out = true;
+          rival.trackPos = -1e9;
+          rival.retiringAux = false;
+          const driverName = DRIVER_NAMES[race.cars.indexOf(rival)] || 'Un rival';
+          showPopup(driverName + ' salió por escape auxiliar', '#ffd400');
+        }
+        return;
+      }
+    }
+  }
 
   if (!race.isQualifying) {
     const tire = TIRE_COMPOUNDS[rival.tireIdx ?? 3];
@@ -145,6 +160,21 @@ export function updateRival(rival, playerProgress, dt) {
     if (curvature > 4.2 && speedRatio > 0.62 && Math.random() < 0.008 * dt * 60 && !(rival.slowTimer > 0)) {
       rival.slowTimer = 1.2;
       spawnTrackHazard(rival.trackPos, rival.x, Math.random() < 0.65 ? 'oil' : 'debris');
+    }
+
+    // Pinchazo: si el desgaste llega a 98% y no está en boxes ni ya pinchado
+    if (rival.wear >= 0.98 && !rival.puncture && !rival.pitTimer) {
+      rival.puncture = true;
+      rival.slowTimer = 1.5;
+      spawnTrackHazard(rival.trackPos, rival.x, 'debris');
+      const rivalName = DRIVER_NAMES[race.cars.indexOf(rival)] || 'Un rival';
+      showPopup(rivalName + ' pinchó', '#ff9d5c');
+      sendRadio(rivalName + ' tiene pinchazo');
+    }
+
+    // Con pinchazo la velocidad máxima queda limitada al 55%
+    if (rival.puncture) {
+      rival.currentSpeed = Math.min(rival.currentSpeed, MAX_SPEED * 0.55);
     }
 
     if (!(race.safetyCarTimer > 0) && segIdx >= gameState.pitEntrySegment && segIdx <= gameState.pitEntrySegment + 35 && !rival.pitCooldown) {
@@ -190,7 +220,7 @@ export function damageRival(rival, damageAmount) {
     if (race && canTriggerSc && !race.isQualifying) {
       race.scTriggered = true;
       setTimeout(() => {
-        if (!race.over) {
+        if (!race.over && race.safetyCarTimer <= 0) {
           race.safetyCarTimer = 18 + Math.random() * 5;
           race.radioFlags.scFollow = false;
           race.safetyCarAge = 0;
@@ -201,13 +231,19 @@ export function damageRival(rival, damageAmount) {
           race.banner = {
             timer: 5,
             text: '¡SAFETY CAR!',
-            sub: 'Accidente: ' + driverName + ' · límite 205 km/h',
+            sub: 'Grúa retirando a ' + driverName + ' · límite 205 km/h',
             color: '#ffd400'
           };
           soundEngine.warn();
         }
-      }, 3000);
+      }, 1200);
     }
+  } else if (remainingHp < 42 && !rival.retiringAux) {
+    rival.retiringAux = true;
+    const race = gameState.race;
+    const rivalIndex = race.cars.indexOf(rival);
+    const driverName = DRIVER_NAMES[rivalIndex] || 'Un rival';
+    showPopup(driverName + ' dañado: va a salida auxiliar', '#ffd400');
   }
 }
 

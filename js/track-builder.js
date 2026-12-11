@@ -13,6 +13,7 @@ export const trackGeometry = {
   drsZones: [],
   elevations: [],
   pitExits: [],
+  auxExits: [],
   bridgeSegments: []
 };
 
@@ -168,6 +169,7 @@ export function buildTrackGeometry(trackIndex) {
     elevations,
     drsZones,
     pitExits,
+    auxExits,
     decorations
   } = trackGeometry;
 
@@ -295,8 +297,46 @@ export function buildTrackGeometry(trackIndex) {
 
   pitExits.length = 0;
 
-  // 5. Lista de segmentos de puente y decoración lateral (evitando túneles, puentes altos y entradas a boxes)
+  // 4b. Salidas auxiliares de escape para autos con daños leves (no son boxes)
+  auxExits.length = 0;
+  const auxLength = 42;
   const tunnelRange = track.tunnelRange;
+  const isValidAuxStart = startSeg => {
+    for (let k = -8; k <= auxLength + 8; k++) {
+      const segIdx = wrapSegmentIndex(startSeg + k, totalSegments);
+      const bridgeInfo = getBridgeSegmentInfo(segIdx, track);
+      if (bridgeInfo.isOpenSpan || bridgeInfo.isRamp || Math.abs(elevations[segIdx] || 0) > 650) return false;
+      if (tunnelRange && segIdx >= tunnelRange[0] - 15 && segIdx <= tunnelRange[1] + 15) return false;
+      const pitOff = wrapSegmentIndex(segIdx - gameState.pitEntrySegment, totalSegments);
+      if (pitOff < PIT_LANE_LENGTH + 35 || pitOff > totalSegments - 35) return false;
+    }
+    return true;
+  };
+  for (const fraction of [0.2, 0.42, 0.64, 0.82]) {
+    const targetSeg = Math.floor(totalSegments * fraction);
+    for (let step = 0; step < 360; step += 12) {
+      let placed = false;
+      for (const dir of [1, -1]) {
+        const candidate = wrapSegmentIndex(targetSeg + dir * step, totalSegments);
+        if (isValidAuxStart(candidate)) {
+          const overlaps = auxExits.some(ex => Math.abs(ex.start - candidate) < 160);
+          if (!overlaps) {
+            auxExits.push({
+              start: candidate,
+              end: (candidate + auxLength) % totalSegments,
+              length: auxLength,
+              side: auxExits.length % 2 === 0 ? 1 : -1
+            });
+            placed = true;
+            break;
+          }
+        }
+      }
+      if (placed) break;
+    }
+  }
+
+  // 5. Lista de segmentos de puente y decoración lateral (evitando túneles, puentes altos y entradas a boxes)
   const bridgeSegments = trackGeometry.bridgeSegments;
   bridgeSegments.length = 0;
   decorations.length = 0;

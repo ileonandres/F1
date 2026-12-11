@@ -266,8 +266,17 @@ export function stepSimulation(dt) {
   if (!inPitWindow || race.playerX < 0.92) race.inPit = false;
   else if (insidePitLane && pitOffset < 138 && !race.pitDone) race.inPit = true;
 
+  // Detectar si el jugador está en una zona de escape auxiliar
+  const inAuxEscape = !race.inPit && trackGeometry.auxExits.some(aux => {
+    const offAux = (currentSeg - aux.start + totalSegments) % totalSegments;
+    return offAux < aux.length && Math.abs(race.playerX) > 1.1 && Math.sign(race.playerX) === aux.side;
+  });
+
   if (race.inPit) {
     if (race.speed > MAX_SPEED * 0.35) race.speed -= MAX_SPEED * 1.4 * dt;
+  } else if (inAuxEscape) {
+    // En zona de escape: frena progresivamente pero sin dañar el auto
+    if (race.speed > MAX_SPEED * 0.15) race.speed -= MAX_SPEED * 0.5 * dt;
   } else if (!insidePitLane && Math.abs(race.playerX) > 1.12 && race.speed > MAX_SPEED / 4) {
     const offRatio = Math.min(1, (Math.abs(race.playerX) - 1.12) / 0.45);
     race.speed -= MAX_SPEED * 0.7 * offRatio * (1 - 0.15 * upgrades.sus) * dt;
@@ -544,7 +553,7 @@ export function stepSimulation(dt) {
   for (const rival of race.cars) {
     updateRival(rival, totalProgress, dt);
 
-    if (rival.baseX !== undefined && !(rival.pitTimer > 0)) {
+    if (rival.baseX !== undefined && !(rival.pitTimer > 0) && !rival.out && !rival.retiringAux) {
       const weaveX = rival.baseX + Math.sin(rival.trackPos / 5000 + rival.weavePhase) * 0.32 + (rival.avoidOffset || 0);
       const distBehindPlayer = totalProgress - rival.trackPos;
       let targetAvoid = 0;
@@ -721,7 +730,11 @@ export function stepSimulation(dt) {
     const victimIdx = Math.floor(Math.random() * race.cars.length);
     const victim = race.cars[victimIdx];
     victim.out = true;
-    victim.trackPos = -1e9;
+    victim.wreckTimer = 28;
+    victim.wreckAngle = (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.7);
+    if (victim.trackPos < totalProgress) {
+      victim.trackPos = totalProgress + SEGMENT_LENGTH * 26;
+    }
 
     race.safetyCarTimer = 20 + Math.random() * 5;
     race.radioFlags.scFollow = false;
@@ -733,7 +746,7 @@ export function stepSimulation(dt) {
     race.banner = {
       timer: 5,
       text: '¡SAFETY CAR!',
-      sub: 'Accidente: ' + DRIVER_NAMES[victimIdx] + ' · límite 205 km/h',
+      sub: 'Grúa retirando a ' + DRIVER_NAMES[victimIdx] + ' · límite 205 km/h',
       color: '#ffd400'
     };
     soundEngine.warn();

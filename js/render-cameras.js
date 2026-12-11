@@ -24,7 +24,8 @@ import {
   drawTracksideProp,
   drawRivalHealthBar,
   drawTrackHazard,
-  drawWreckedCar
+  drawWreckedCar,
+  drawTopDownCrane
 } from './render-sprites.js';
 
 function getInterpolatedElevation(segFloat, heightScale) {
@@ -1225,6 +1226,93 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
   ctx.setLineDash([]);
   ctx.restore();
 
+  // Zona de boxes y salidas auxiliares visibles en vista cenital
+  const pitEntry = gameState.pitEntrySegment;
+  const pitInner = [];
+  const pitOuter = [];
+  const pitGarage = [];
+  for (let z = 0; z <= 200; z += 2) {
+    const segIdx = (pitEntry + z) % totalSegments;
+    const rel = (((segIdx - segBase) % totalSegments) + totalSegments) % totalSegments;
+    const signed = rel > totalSegments / 2 ? rel - totalSegments : rel;
+    if (signed < -75 || signed > 165) continue;
+    const ramp = Math.min(1, z / 110, (200 - z) / 30);
+    const a = 1 + 0.18 * ramp;
+    const o = a + 0.85 * ramp;
+    const pIn = atSeg(pitEntry + z, a);
+    const pOut = atSeg(pitEntry + z, o);
+    const pGar = atSeg(pitEntry + z, o + 0.55);
+    pitInner.push({ sp: toScreen(pIn[0], pIn[1]), z, ramp });
+    pitOuter.push({ sp: toScreen(pOut[0], pOut[1]), z });
+    pitGarage.push({ sp: toScreen(pGar[0], pGar[1]), z });
+  }
+  if (pitInner.length > 1) {
+    ctx.fillStyle = '#3a3a40';
+    ctx.beginPath();
+    pitInner.forEach((pt, idx) => (idx ? ctx.lineTo(pt.sp[0], pt.sp[1]) : ctx.moveTo(pt.sp[0], pt.sp[1])));
+    for (let i = pitOuter.length - 1; i >= 0; i--) ctx.lineTo(pitOuter[i].sp[0], pitOuter[i].sp[1]);
+    ctx.closePath();
+    ctx.fill();
+
+    // Línea blanca de carril de boxes
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    let drawingWhite = false;
+    for (const pt of pitInner) {
+      if (pt.ramp > 0.85) {
+        drawingWhite ? ctx.lineTo(pt.sp[0], pt.sp[1]) : ctx.moveTo(pt.sp[0], pt.sp[1]);
+        drawingWhite = true;
+      } else {
+        drawingWhite = false;
+      }
+    }
+    ctx.stroke();
+
+    // Zona amarilla de parada en boxes (128..158) y garajes de escuderías
+    for (let i = 0; i < pitInner.length - 1; i++) {
+      const z = pitInner[i].z;
+      if (z >= 128 && z <= 158) {
+        drawPolygon(
+          [pitInner[i].sp, pitInner[i + 1].sp, pitOuter[i + 1].sp, pitOuter[i].sp],
+          z % 4 === 0 ? '#ffd400' : 'rgba(255, 212, 0, 0.45)'
+        );
+      }
+      if (z >= 95 && z <= 175) {
+        drawPolygon(
+          [pitOuter[i].sp, pitOuter[i + 1].sp, pitGarage[i + 1].sp, pitGarage[i].sp],
+          ['#c33', '#36c', '#3a3', '#e90'][Math.floor(z / 6) % 4]
+        );
+      }
+    }
+  }
+
+  for (const aux of trackGeometry.auxExits) {
+    const auxInner = [];
+    const auxOuter = [];
+    for (let z = 0; z <= aux.length; z += 4) {
+      const segIdx = (aux.start + z) % totalSegments;
+      const rel = (((segIdx - segBase) % totalSegments) + totalSegments) % totalSegments;
+      const signed = rel > totalSegments / 2 ? rel - totalSegments : rel;
+      if (signed < -75 || signed > 165) continue;
+      const ramp = Math.min(1, z / 12);
+      const a = aux.side * (1.02 + 0.08 * ramp);
+      const o = aux.side * (1.02 + 0.92 * ramp);
+      const pIn = atSeg(aux.start + z, a);
+      const pOut = atSeg(aux.start + z, o);
+      auxInner.push(toScreen(pIn[0], pIn[1]));
+      auxOuter.push(toScreen(pOut[0], pOut[1]));
+    }
+    if (auxInner.length > 1) {
+      ctx.fillStyle = '#3a3a40';
+      ctx.beginPath();
+      auxInner.forEach((pt, idx) => (idx ? ctx.lineTo(pt[0], pt[1]) : ctx.moveTo(pt[0], pt[1])));
+      for (let i = auxOuter.length - 1; i >= 0; i--) ctx.lineTo(auxOuter[i][0], auxOuter[i][1]);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   // Línea de meta (nivel suelo)
   const finishRel = (((0 - segBase) % totalSegments) + totalSegments) % totalSegments;
   const rl = finishRel > totalSegments / 2 ? finishRel - totalSegments : finishRel;
@@ -1307,7 +1395,21 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
 
   const drawTopDownCars = onBridgePass => {
     for (const rival of race.cars) {
-      if (rival.out) continue;
+      if (rival.out) {
+        if (rival.wreckTimer > 0 && rival.trackPos !== -1e9) {
+          let rel = (((rival.trackPos - totalProgress) / SEGMENT_LENGTH) % totalSegments + totalSegments) % totalSegments;
+          if (rel > totalSegments / 2) rel -= totalSegments;
+          if (rel >= -60 && rel <= 150) {
+            const wSeg = segFloat + rel;
+            if (isSegOnBridge(wSeg) === onBridgePass) {
+              const q = atSeg(wSeg, rival.x);
+              const p2 = toScreen(q[0], q[1]);
+              drawTopDownCrane(p2[0], p2[1], q[2] + rotAngle + Math.PI / 2, rival.color);
+            }
+          }
+        }
+        continue;
+      }
       let rel = (((rival.trackPos - totalProgress) / SEGMENT_LENGTH) % totalSegments + totalSegments) % totalSegments;
       if (rel > totalSegments / 2) rel -= totalSegments;
       if (rel < -60 || rel > 150) continue;
@@ -1789,6 +1891,45 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
       if (onRamp && p.e2 > p.e1 + 6 && p.i % 10 === 0) {
         drawQuad(x1b, p.y1, p.w1 * 0.24, x2b, p.y2, p.w2 * 0.04, 'rgba(255,212,0,0.48)');
       }
+
+      // Zona de escape auxiliar — asfalto extendido al costado con líneas de frenado
+      for (const aux of trackGeometry.auxExits) {
+        const offAux = (segIdx - aux.start + totalSegments) % totalSegments;
+        if (offAux >= 0 && offAux < aux.length) {
+          const escapeDir = aux.side * camDir;
+          const escapeStart = escapeDir > 0 ? p.x1 + p.w1 * 1.15 : p.x1 - p.w1 * 1.15;
+          const escapeEnd   = escapeDir > 0 ? p.x2 + p.w2 * 1.15 : p.x2 - p.w2 * 1.15;
+          const escapeWidth1 = p.w1 * 0.9;
+          const escapeWidth2 = p.w2 * 0.9;
+          const escapeEdge = escapeDir > 0 ? CANVAS_WIDTH : 0;
+          const rampFraction = Math.min(1, offAux / 8, (aux.length - offAux) / 8);
+
+          // Superficie de la zona de escape (asfalto gris más oscuro)
+          drawPolygon([
+            [escapeStart, p.y1],
+            [escapeStart + escapeDir * escapeWidth1, p.y1],
+            [escapeEnd   + escapeDir * escapeWidth2, p.y2],
+            [escapeEnd,   p.y2]
+          ], isAlt ? '#3a3c40' : '#44474c');
+
+          // Líneas de frenado blancas diagonales (cada 6 segmentos)
+          if (offAux % 6 === 0 && p.w1 > 3) {
+            const lx1 = escapeStart + escapeDir * escapeWidth1 * 0.2;
+            const lx2 = escapeEnd   + escapeDir * escapeWidth2 * 0.2;
+            const lx3 = escapeStart + escapeDir * escapeWidth1 * 0.6;
+            const lx4 = escapeEnd   + escapeDir * escapeWidth2 * 0.6;
+            drawQuad(lx1, p.y1, p.w1 * 0.045, lx2, p.y2, p.w2 * 0.045, 'rgba(255,255,255,0.55)');
+            drawQuad(lx3, p.y1, p.w1 * 0.045, lx4, p.y2, p.w2 * 0.045, 'rgba(255,255,255,0.55)');
+          }
+
+          // Borde de la zona de escape — línea amarilla
+          if (p.w1 > 2) {
+            drawQuad(escapeStart, p.y1, p.w1 * 0.04, escapeEnd, p.y2, p.w2 * 0.04, '#e8c832');
+          }
+
+          break; // un segmento solo puede estar en una zona de escape
+        }
+      }
     }
 
     // Muros laterales, postes y barandas (rompibles en el tramo abierto del puente)
@@ -1978,21 +2119,22 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
         drawQuad(p.x1 + camDir * p.w1 * 2.5, p.y1, p.w1 * 0.3, p.x2 + camDir * p.w2 * 2.5, p.y2, p.w2 * 0.3, ['#c33', '#36c', '#3a3', '#e90'][Math.floor(zPit / 6) % 4]);
       }
     } else {
-      for (const exit of trackGeometry.pitExits) {
-        const offExit = (p.i - exit.start + totalSegments) % totalSegments;
-        if (offExit < exit.length) {
-          const r1 = Math.min(1, offExit / 14);
-          const r2 = Math.min(1, (offExit + 1) / 14);
+      for (const aux of trackGeometry.auxExits) {
+        const offAux = (p.i - aux.start + totalSegments) % totalSegments;
+        if (offAux < aux.length) {
+          const r1 = Math.min(1, offAux / 12);
+          const r2 = Math.min(1, (offAux + 1) / 12);
           const in1 = 1 + 0.06 * r1, in2 = 1 + 0.06 * r2;
-          const out1 = in1 + 0.95 * r1, out2 = in2 + 0.95 * r2;
-          drawQuad(p.x1 + camDir * p.w1 * (in1 + out1) / 2, p.y1, p.w1 * (out1 - in1) / 2, p.x2 + camDir * p.w2 * (in2 + out2) / 2, p.y2, p.w2 * (out2 - in2) / 2, '#3a3a40');
-          if (offExit % 3 === 0) {
-            drawQuad(p.x1 + camDir * p.w1 * (in1 + 0.04), p.y1, p.w1 * 0.03, p.x2 + camDir * p.w2 * (in2 + 0.04), p.y2, p.w2 * 0.03, '#ffd400');
+          const out1 = in1 + 0.92 * r1, out2 = in2 + 0.92 * r2;
+          const sideSign = camDir * aux.side;
+          drawQuad(p.x1 + sideSign * p.w1 * (in1 + out1) / 2, p.y1, p.w1 * (out1 - in1) / 2, p.x2 + sideSign * p.w2 * (in2 + out2) / 2, p.y2, p.w2 * (out2 - in2) / 2, '#3a3a40');
+          if (offAux % 3 === 0) {
+            drawQuad(p.x1 + sideSign * p.w1 * (in1 + 0.04), p.y1, p.w1 * 0.03, p.x2 + sideSign * p.w2 * (in2 + 0.04), p.y2, p.w2 * 0.03, '#ff9a1f');
           }
-          if (offExit === 4 && p.w1 > 5) {
-            const signX = p.x1 + camDir * p.w1 * 1.5;
+          if (offAux === 4 && p.w1 > 5) {
+            const signX = p.x1 + sideSign * p.w1 * 1.48;
             ctx.fillStyle = '#ff9a1f';
-            ctx.fillRect(signX - p.w1 * 0.16, p.y1 - p.w1 * 0.32, p.w1 * 0.32, p.w1 * 0.16);
+            ctx.fillRect(signX - p.w1 * 0.14, p.y1 - p.w1 * 0.30, p.w1 * 0.28, p.w1 * 0.14);
             ctx.fillStyle = '#111';
             ctx.fillRect(signX - p.w1 * 0.02, p.y1 - p.w1 * 0.16, p.w1 * 0.04, p.w1 * 0.16);
           }
