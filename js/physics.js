@@ -7,7 +7,7 @@ import {
   TIRE_COMPOUNDS,
   DRIVER_NAMES
 } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { gameState, getMaxHp, wrapAngle, showPopup, sendRadio, saveProgress } from './state.js';
 import { trackGeometry, isInTunnel, getBridgeSegmentInfo } from './track-builder.js';
 import { soundEngine } from './audio.js';
@@ -58,7 +58,7 @@ export function triggerSpinOut(spinDir) {
 
 function updateBridgeFall(dt) {
   const race = gameState.race;
-  const track = TRACKS[gameState.trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex];
   const trackLength = gameState.trackLength;
   const armorFactor = 1 - 0.1 * gameState.upgrades.arm;
 
@@ -145,7 +145,7 @@ export function stepSimulation(dt) {
   const pitEntry = gameState.pitEntrySegment;
   const tire = gameState.activeTire;
   const upgrades = gameState.upgrades;
-  const track = TRACKS[gameState.trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex];
 
   if (race.over || gameState.inMenu || gameState.showingQualiGrid || gameState.askingQuali || gameState.paused) {
     return;
@@ -824,7 +824,8 @@ export function stepSimulation(dt) {
     finalizeRaceChampionship(totalProgress, false);
     soundEngine.fin();
 
-    if (race.place <= 3 && gameState.trackIndex + 1 === gameState.unlockedTracks && gameState.unlockedTracks < TRACKS.length) {
+    const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
+    if (race.place <= 3 && gameState.trackIndex + 1 === gameState.unlockedTracks && gameState.unlockedTracks < catTracks.length) {
       gameState.unlockedTracks++;
       race.newUnlock = true;
       if (!gameState.championship) {

@@ -6,7 +6,7 @@ import {
   POINTS_TABLE,
   RIVAL_MAX_HP
 } from './config.js';
-import { TRACKS, CATEGORIES } from './tracks.js';
+import { CATEGORIES, getCategoryTracks } from './tracks.js';
 import { gameState, getMaxHp, saveProgress } from './state.js';
 import { buildTrackGeometry } from './track-builder.js';
 import { rebuildMinimap } from './minimap.js';
@@ -27,13 +27,38 @@ export function generatePickups() {
   return pickups;
 }
 
+function getBestLapKey(trackIndex) {
+  return gameState.activeCategoryIndex === 0
+    ? 'f1b' + trackIndex
+    : 'f1b_c' + gameState.activeCategoryIndex + '_' + trackIndex;
+}
+
 export function loadBestLap(trackIndex) {
   try {
-    const stored = localStorage.getItem('f1b' + trackIndex);
+    const stored = localStorage.getItem(getBestLapKey(trackIndex));
     return stored ? +stored : null;
   } catch (err) {
     return null;
   }
+}
+
+export function switchCategory() {
+  if (
+    gameState.unlockedCategories <= 1 ||
+    gameState.inPitMenu ||
+    gameState.championship ||
+    gameState.forcedTrackIndex != null
+  ) {
+    return;
+  }
+  gameState.activeCategoryIndex = (gameState.activeCategoryIndex + 1) % gameState.unlockedCategories;
+  const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
+  gameState.trackIndex = 0;
+  gameState.unlockedTracks = catTracks.length;
+  gameState.bestLapsByTrack = Array(catTracks.length).fill(null);
+  gameState.bestLap = loadBestLap(0);
+  gameState.gameMode = 0;
+  loadTrack(0);
 }
 
 export function loadTrack(trackIndex) {
@@ -277,8 +302,9 @@ export function initSession() {
   gameState.showingQualiGrid = false;
   gameState.askingQuali = false;
 
+  const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
   if (gameState.championship) {
-    gameState.trackIndex = Math.min(gameState.championship.round, TRACKS.length - 1);
+    gameState.trackIndex = Math.min(gameState.championship.round, catTracks.length - 1);
   } else if (gameState.forcedTrackIndex != null) {
     gameState.trackIndex = gameState.forcedTrackIndex;
   }

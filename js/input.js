@@ -1,10 +1,11 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, DRIVER_NAMES, CAMERA_NAMES } from './config.js';
-import { TRACKS, CHAMPIONSHIP_LENGTHS } from './tracks.js';
+import { getChampionshipLengthsForCategory } from './tracks.js';
 import { canvas, gameState, buyUpgrade, showPopup } from './state.js';
 import { soundEngine } from './audio.js';
 import {
   initSession,
   switchTrack,
+  switchCategory,
   selectTire,
   startQualifying,
   skipQualifying,
@@ -19,8 +20,9 @@ function cycleCameraMode() {
 
 function startChampionshipOrEnterTireMenu() {
   if (gameState.gameMode > 0 && !gameState.championship) {
+    const catLengths = getChampionshipLengthsForCategory(gameState.activeCategoryIndex);
     gameState.championship = {
-      length: CHAMPIONSHIP_LENGTHS[gameState.gameMode - 1],
+      length: catLengths[gameState.gameMode - 1],
       round: 0,
       playerPoints: 0,
       rivalPoints: Array(DRIVER_NAMES.length).fill(0)
@@ -130,7 +132,13 @@ export function setupInput() {
         return;
       }
       if (key === 'c' && !gameState.inPitMenu && !gameState.championship) {
-        gameState.gameMode = (gameState.gameMode + 1) % (CHAMPIONSHIP_LENGTHS.length + 1);
+        const modeCount = getChampionshipLengthsForCategory(gameState.activeCategoryIndex).length + 1;
+        gameState.gameMode = (gameState.gameMode + 1) % modeCount;
+        return;
+      }
+      if (key === 'tab' && !gameState.inPitMenu && !gameState.menuStage) {
+        event.preventDefault();
+        switchCategory();
         return;
       }
       if (gameState.menuStage && !gameState.inPitMenu) {
@@ -258,16 +266,23 @@ export function setupInput() {
           soundEngine.enabled = !soundEngine.enabled;
           return;
         }
+        if (!gameState.inPitMenu && !gameState.menuStage && gameState.unlockedCategories > 1 && tx > CANVAS_WIDTH - 140 && ty >= 32 && ty <= 66) {
+          switchCategory();
+          return;
+        }
         if (tx < 120 && ty > 44 && ty < 110) {
           if (gameState.championship) gameState.championship = null;
-          else gameState.gameMode = (gameState.gameMode + 1) % (CHAMPIONSHIP_LENGTHS.length + 1);
+          else {
+            const modeCount = getChampionshipLengthsForCategory(gameState.activeCategoryIndex).length + 1;
+            gameState.gameMode = (gameState.gameMode + 1) % modeCount;
+          }
           return;
         }
 
-        // Grilla táctil de pistas (2 filas de 9)
+        // Grilla táctil de pistas (2 filas de hasta 10)
         if (ty >= 238 && ty <= 274) {
-          const cols = 9;
-          const cellW = 28;
+          const cols = 10;
+          const cellW = 26;
           const gridStartX = CANVAS_WIDTH / 2 - (cols * cellW) / 2;
           const col = Math.floor((tx - gridStartX) / cellW);
           const row = ty >= 256 ? 1 : 0;

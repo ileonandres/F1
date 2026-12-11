@@ -326,6 +326,30 @@ export const TRACKS = [
   }
 ];
 
+// Pistas de la Categoría 2: las mismas pistas que F1 más una pista nueva
+export const GT_TRACKS = [
+  ...TRACKS,
+  {
+    name: 'Circuito del Sur',
+    lengthSegments: 4100,
+    rivalSkill: 1.54,
+    maxCurvature: 5.4,
+    sceneryType: SCENERY.COAST,
+    coastal: true,
+    banked: true,
+    tunnelRange: [1300, 1780],
+    elevationFn: u => 1500 * Math.sin(2 * Math.PI * u) + 750 * Math.cos(4 * Math.PI * u),
+    controlPoints: [
+      [16, 60], [42, 62], [68, 60], [88, 52], [92, 36], [80, 24],
+      [66, 28], [56, 18], [40, 14], [26, 22], [14, 18], [8, 34], [12, 48]
+    ],
+    roadColors: ['#343842', '#3d424e'],
+    curbColors: ['#00e5ff', '#ffd400'],
+    groundColors: ['#258a68', '#1f785a', '#2c9c76'],
+    mountainColor: '#365068'
+  }
+];
+
 // Opciones de campeonato: 3, 5, 8 o TODAS las pistas
 export const CHAMPIONSHIP_LENGTHS = [3, 5, 8, TRACKS.length];
 
@@ -335,14 +359,24 @@ export const CATEGORIES = [
     name: 'Fórmula 1',
     shortName: 'F1',
     color: '#e10600',
-    description: 'Categoría principal · ' + TRACKS.length + ' circuitos'
+    description: 'Categoría principal · ' + TRACKS.length + ' circuitos',
+    tracks: TRACKS
   },
   {
     id: 'gt',
     name: 'GT Prototipos',
     shortName: 'GT PRO',
     color: '#00e5ff',
-    description: 'Nuevas pistas próximamente',
-    comingSoon: true
+    description: GT_TRACKS.length + ' circuitos (F1 + Circuito del Sur)',
+    tracks: GT_TRACKS
   }
 ];
+
+export function getCategoryTracks(categoryIndex = 0) {
+  return CATEGORIES[categoryIndex]?.tracks || TRACKS;
+}
+
+export function getChampionshipLengthsForCategory(categoryIndex = 0) {
+  const count = getCategoryTracks(categoryIndex).length;
+  return [3, 5, 8, count];
+}

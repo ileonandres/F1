@@ -5,7 +5,7 @@ import {
   SEGMENT_LENGTH,
   TIMES_OF_DAY
 } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { ctx, gameState, wrapAngle, shadeHex, lerpHex, getMaxHp } from './state.js';
 import { trackGeometry, getTrackTangent, isInTunnel } from './track-builder.js';
 import { drawNightSky } from './sky.js';
@@ -52,7 +52,7 @@ export function drawFrame() {
         ]
       }
     : baseTimeOfDay;
-  const track = TRACKS[gameState.trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex];
 
   const groundColors = track.groundColors.map(col => shadeHex(col, [1, 0.8, 0.35][timeIndex]));
   const roadColors = track.roadColors.map(col => shadeHex(col, [1, 0.85, 0.6][timeIndex]));
@@ -167,19 +167,41 @@ export function drawFrame() {
     ctx.restore();
   }
 
-  if (((timeOfDay.hasHeadlights && gameState.lightsOn) || playerInTunnel) && (camMode === 0 || camMode === 4)) {
+  const lightsActive = (timeOfDay.hasHeadlights && gameState.lightsOn) || playerInTunnel;
+  if (lightsActive && (camMode === 0 || camMode === 4)) {
+    const carCenterY = camMode === 4 ? CANVAS_HEIGHT - 56 : CANVAS_HEIGHT - 31;
+    const nearReachY = camMode === 4 ? HORIZON_Y + 55 : HORIZON_Y + 42;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const beamGrad = ctx.createLinearGradient(0, CANVAS_HEIGHT, 0, HORIZON_Y + 30);
-    beamGrad.addColorStop(0, 'rgba(255,230,150,.5)');
-    beamGrad.addColorStop(1, 'rgba(255,230,150,0)');
-    ctx.fillStyle = beamGrad;
+
+    // Luz ambiental muy suave alrededor del auto y el asfalto cercano
+    const nearPool = ctx.createRadialGradient(
+      CANVAS_WIDTH / 2, carCenterY - 12, 6,
+      CANVAS_WIDTH / 2, carCenterY - 22, 115
+    );
+    nearPool.addColorStop(0, 'rgba(235, 244, 255, 0.16)');
+    nearPool.addColorStop(0.5, 'rgba(220, 236, 255, 0.07)');
+    nearPool.addColorStop(1, 'rgba(220, 236, 255, 0)');
+    ctx.fillStyle = nearPool;
     ctx.beginPath();
-    ctx.moveTo(CANVAS_WIDTH / 2 - 34, CANVAS_HEIGHT - 20);
-    ctx.lineTo(CANVAS_WIDTH / 2 + 34, CANVAS_HEIGHT - 20);
-    ctx.lineTo(CANVAS_WIDTH / 2 + 95, HORIZON_Y + 30);
-    ctx.lineTo(CANVAS_WIDTH / 2 - 95, HORIZON_Y + 30);
+    ctx.arc(CANVAS_WIDTH / 2, carCenterY - 22, 115, 0, Math.PI * 2);
     ctx.fill();
+
+    // Dos haces delanteros muy tenues sobre el suelo cercano sin tapar lo que viene adelante
+    const beamGrad = ctx.createLinearGradient(0, carCenterY - 8, 0, nearReachY);
+    beamGrad.addColorStop(0, 'rgba(245, 248, 255, 0.13)');
+    beamGrad.addColorStop(0.65, 'rgba(230, 242, 255, 0.04)');
+    beamGrad.addColorStop(1, 'rgba(230, 242, 255, 0)');
+    ctx.fillStyle = beamGrad;
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(CANVAS_WIDTH / 2 + side * 8, carCenterY - 10);
+      ctx.lineTo(CANVAS_WIDTH / 2 + side * 20, carCenterY - 10);
+      ctx.lineTo(CANVAS_WIDTH / 2 + side * 66, nearReachY);
+      ctx.lineTo(CANVAS_WIDTH / 2 + side * 6, nearReachY);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -214,6 +236,34 @@ export function drawFrame() {
         race.drsActive
       );
       gameState.car3dPitchFactor = 0.32;
+    }
+
+    // Realce sutil sobre el propio auto + piloto trasero rojo en noche/túnel/lluvia
+    if (lightsActive || race.wetness > 0.35) {
+      const carX = CANVAS_WIDTH / 2 + steerTilt * 5;
+      const carY = camMode === 4 ? CANVAS_HEIGHT - 56 - pitchTilt * 14 : CANVAS_HEIGHT - 31 - pitchTilt * 14;
+      const carScale = camMode === 4 ? 0.55 : 1;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      if (lightsActive) {
+        const carGlow = ctx.createRadialGradient(carX, carY - 6 * carScale, 2, carX, carY - 6 * carScale, 42 * carScale);
+        carGlow.addColorStop(0, 'rgba(245, 250, 255, 0.14)');
+        carGlow.addColorStop(1, 'rgba(245, 250, 255, 0)');
+        ctx.fillStyle = carGlow;
+        ctx.beginPath();
+        ctx.arc(carX, carY - 6 * carScale, 42 * carScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (race.cameraDir > 0) {
+        const tailGlow = ctx.createRadialGradient(carX, carY + 3 * carScale, 1, carX, carY + 3 * carScale, 10 * carScale);
+        tailGlow.addColorStop(0, 'rgba(255, 45, 45, 0.55)');
+        tailGlow.addColorStop(1, 'rgba(255, 45, 45, 0)');
+        ctx.fillStyle = tailGlow;
+        ctx.beginPath();
+        ctx.arc(carX, carY + 3 * carScale, 10 * carScale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
   }
 

@@ -6,14 +6,15 @@ import {
   TEAM_COLORS,
   RIVAL_MAX_HP
 } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { gameState, showPopup, sendRadio } from './state.js';
 import { trackGeometry } from './track-builder.js';
 import { soundEngine } from './audio.js';
 import { emitSparks } from './particles.js';
 import { spawnTrackHazard } from './gameplay-events.js';
 
-export const getTrackRivalSkill = () => 1 + (TRACKS[gameState.trackIndex].rivalSkill - 1) * 0.6;
+export const getTrackRivalSkill = () =>
+  1 + (getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex].rivalSkill - 1) * 0.6;
 
 export function spawnGridRivals() {
   const rivals = [];

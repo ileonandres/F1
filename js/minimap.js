@@ -1,5 +1,5 @@
 import { CANVAS_WIDTH, SEGMENT_LENGTH } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { gameState } from './state.js';
 import { trackGeometry } from './track-builder.js';
 
@@ -29,7 +29,7 @@ export function projectToMinimap(segmentIndex) {
 export function rebuildMinimap() {
   const totalSegments = gameState.totalSegments;
   const { centerX, centerY, curvatures, drsZones, pitExits } = trackGeometry;
-  const track = TRACKS[gameState.trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex];
 
   minX = Infinity;
   maxX = -Infinity;

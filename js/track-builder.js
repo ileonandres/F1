@@ -1,5 +1,5 @@
 import { SEGMENT_LENGTH, PIT_LANE_LENGTH } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { gameState } from './state.js';
 
 // Datos geométricos de la pista activa (se regeneran al cambiar de circuito)
@@ -26,7 +26,7 @@ function smoothstep(edge0, edge1, value) {
 }
 
 export function isInTunnel(segmentIndex) {
-  const tunnelRange = TRACKS[gameState.trackIndex]?.tunnelRange;
+  const tunnelRange = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex]?.tunnelRange;
   if (!tunnelRange) return false;
   const wrapped = wrapSegmentIndex(segmentIndex);
   return wrapped >= tunnelRange[0] && wrapped <= tunnelRange[1];
@@ -35,7 +35,7 @@ export function isInTunnel(segmentIndex) {
 /**
  * Clasifica un segmento respecto al puente de la pista (cruce en 8 o viaducto costero).
  */
-export function getBridgeSegmentInfo(segmentIndex, track = TRACKS[gameState.trackIndex]) {
+export function getBridgeSegmentInfo(segmentIndex, track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex]) {
   const totalSegments = gameState.totalSegments;
   const wrapped = wrapSegmentIndex(segmentIndex, totalSegments);
   const elevation = trackGeometry.elevations[wrapped] || 0;
@@ -151,7 +151,7 @@ function findCrossoverBridge(totalSegments) {
 }
 
 export function buildTrackGeometry(trackIndex) {
-  const track = TRACKS[trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[trackIndex];
   const totalSegments = track.lengthSegments;
   const maxCurvature = track.maxCurvature;
 

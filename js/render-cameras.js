@@ -10,7 +10,7 @@ import {
   BRIDGE_DRAW_DISTANCE,
   RIVAL_MAX_HP
 } from './config.js';
-import { TRACKS } from './tracks.js';
+import { getCategoryTracks } from './tracks.js';
 import { ctx, gameState, wrapAngle, shadeHex, hexToRgba } from './state.js';
 import { trackGeometry, sampleTrackAt, isInTunnel, getBridgeSegmentInfo } from './track-builder.js';
 import {
@@ -39,7 +39,7 @@ function buildFreeViewGroundTexture(groundColors, roadColors, curbColors, cacheK
   const totalSegments = gameState.totalSegments;
   const pitEntry = gameState.pitEntrySegment;
   const { centerX, centerY, elevations, pitExits } = trackGeometry;
-  const track = TRACKS[gameState.trackIndex];
+  const track = getCategoryTracks(gameState.activeCategoryIndex)[gameState.trackIndex];
 
   let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
   for (let i = 0; i < totalSegments; i++) {
@@ -734,11 +734,43 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
 
   const playerProj = project3D(carWorld[0], carWorld[1], playerElev * heightScale);
   if (playerProj) {
+    const freeLightsActive = (timeIndex === 2 && gameState.lightsOn) || isInTunnel(Math.floor(race.pos / SEGMENT_LENGTH));
     renderables.push({
       z: playerProj.zc,
       draw: () => {
         if (!(race.hitFlash <= 0 || race.spinTimer > 0 || ((race.hitFlash * 12) | 0) % 2)) return;
         const sc = (followDist / playerProj.zc) * carScaleBase;
+        if (freeLightsActive) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const nearPool = ctx.createRadialGradient(
+            playerProj.sx, playerProj.sy - 16 * sc, 4 * sc,
+            playerProj.sx, playerProj.sy - 26 * sc, 95 * sc
+          );
+          nearPool.addColorStop(0, 'rgba(235, 244, 255, 0.16)');
+          nearPool.addColorStop(0.55, 'rgba(220, 236, 255, 0.06)');
+          nearPool.addColorStop(1, 'rgba(220, 236, 255, 0)');
+          ctx.fillStyle = nearPool;
+          ctx.beginPath();
+          ctx.arc(playerProj.sx, playerProj.sy - 26 * sc, 95 * sc, 0, Math.PI * 2);
+          ctx.fill();
+
+          const coneGrad = ctx.createLinearGradient(0, playerProj.sy - 10 * sc, 0, playerProj.sy - 105 * sc);
+          coneGrad.addColorStop(0, 'rgba(245, 248, 255, 0.14)');
+          coneGrad.addColorStop(1, 'rgba(230, 242, 255, 0)');
+          ctx.fillStyle = coneGrad;
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(playerProj.sx + side * 8 * sc, playerProj.sy - 10 * sc);
+            ctx.lineTo(playerProj.sx + side * 20 * sc, playerProj.sy - 10 * sc);
+            ctx.lineTo(playerProj.sx + side * 56 * sc, playerProj.sy - 105 * sc);
+            ctx.lineTo(playerProj.sx + side * 6 * sc, playerProj.sy - 105 * sc);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
         gameState.car3dPitchFactor = 0.38;
         ctx.save();
         ctx.translate(playerProj.sx, playerProj.sy);
@@ -746,6 +778,28 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
         drawCar3D(0, 0, wrapAngle(carHeading - camHeading) + race.visualRoll * 2.2 + race.spinAngle, race.drsActive);
         ctx.restore();
         gameState.car3dPitchFactor = 0.32;
+
+        if (freeLightsActive || race.wetness > 0.35) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          if (freeLightsActive) {
+            const carGlow = ctx.createRadialGradient(playerProj.sx, playerProj.sy - 6 * sc, 2, playerProj.sx, playerProj.sy - 6 * sc, 40 * sc);
+            carGlow.addColorStop(0, 'rgba(245, 250, 255, 0.14)');
+            carGlow.addColorStop(1, 'rgba(245, 250, 255, 0)');
+            ctx.fillStyle = carGlow;
+            ctx.beginPath();
+            ctx.arc(playerProj.sx, playerProj.sy - 6 * sc, 40 * sc, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          const tailGlow = ctx.createRadialGradient(playerProj.sx, playerProj.sy + 3 * sc, 1, playerProj.sx, playerProj.sy + 3 * sc, 10 * sc);
+          tailGlow.addColorStop(0, 'rgba(255, 45, 45, 0.55)');
+          tailGlow.addColorStop(1, 'rgba(255, 45, 45, 0)');
+          ctx.fillStyle = tailGlow;
+          ctx.beginPath();
+          ctx.arc(playerProj.sx, playerProj.sy + 3 * sc, 10 * sc, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
       }
     });
   }
@@ -934,15 +988,59 @@ export function renderSideCamera(groundColors, roadColors, curbColors, timeOfDay
 
   const drawList = [];
   const dPlayer = Math.max(1400, centerDist - race.playerX * ROAD_HALF_WIDTH);
+  const sideLightsActive = (timeOfDay.hasHeadlights && gameState.lightsOn) || isInTunnel(baseSeg);
   drawList.push({
     d: dPlayer,
     draw: () => {
       const sc = Math.min(1.15, (0.62 * centerDist) / dPlayer);
+      const carX = CANVAS_WIDTH / 2;
+      const carY = yAt(dPlayer) - elevShift;
+      const fwdDir = Math.cos(race.headingOffset) >= 0 ? 1 : -1;
+
+      if (sideLightsActive) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const coneGrad = ctx.createLinearGradient(carX + fwdDir * 24 * sc, 0, carX + fwdDir * 135 * sc, 0);
+        coneGrad.addColorStop(0, 'rgba(245, 248, 255, 0.16)');
+        coneGrad.addColorStop(1, 'rgba(230, 242, 255, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(carX + fwdDir * 24 * sc, carY - 12 * sc);
+        ctx.lineTo(carX + fwdDir * 135 * sc, carY - 26 * sc);
+        ctx.lineTo(carX + fwdDir * 135 * sc, carY + 12 * sc);
+        ctx.lineTo(carX + fwdDir * 24 * sc, carY - 2 * sc);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
       ctx.save();
-      ctx.translate(CANVAS_WIDTH / 2, yAt(dPlayer) - elevShift);
+      ctx.translate(carX, carY);
       ctx.scale(sc, sc);
       drawCar3D(0, 0, Math.PI / 2 + race.headingOffset + race.visualRoll * 2.2 + race.spinAngle, race.drsActive);
       ctx.restore();
+
+      if (sideLightsActive || race.wetness > 0.35) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (sideLightsActive) {
+          const carGlow = ctx.createRadialGradient(carX, carY - 8 * sc, 3, carX, carY - 8 * sc, 44 * sc);
+          carGlow.addColorStop(0, 'rgba(245, 250, 255, 0.15)');
+          carGlow.addColorStop(1, 'rgba(245, 250, 255, 0)');
+          ctx.fillStyle = carGlow;
+          ctx.beginPath();
+          ctx.arc(carX, carY - 8 * sc, 44 * sc, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        const tailGlow = ctx.createRadialGradient(carX - fwdDir * 28 * sc, carY - 10 * sc, 1, carX - fwdDir * 28 * sc, carY - 10 * sc, 10 * sc);
+        tailGlow.addColorStop(0, 'rgba(255, 45, 45, 0.55)');
+        tailGlow.addColorStop(1, 'rgba(255, 45, 45, 0)');
+        ctx.fillStyle = tailGlow;
+        ctx.beginPath();
+        ctx.arc(carX - fwdDir * 28 * sc, carY - 10 * sc, 10 * sc, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
   });
 
@@ -1244,14 +1342,22 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
     if (timeOfDay.hasHeadlights && gameState.lightsOn) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const gl = ctx.createLinearGradient(0, camScreenY - 10, 0, camScreenY - 125);
-      gl.addColorStop(0, 'rgba(255,235,170,.3)');
-      gl.addColorStop(1, 'rgba(255,235,170,0)');
+      const carGlow = ctx.createRadialGradient(camScreenX, camScreenY - 4, 4, camScreenX, camScreenY - 4, 34);
+      carGlow.addColorStop(0, 'rgba(240, 248, 255, 0.16)');
+      carGlow.addColorStop(1, 'rgba(240, 248, 255, 0)');
+      ctx.fillStyle = carGlow;
+      ctx.beginPath();
+      ctx.arc(camScreenX, camScreenY - 4, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      const gl = ctx.createLinearGradient(0, camScreenY - 12, 0, camScreenY - 110);
+      gl.addColorStop(0, 'rgba(240, 248, 255, 0.16)');
+      gl.addColorStop(1, 'rgba(240, 248, 255, 0)');
       ctx.fillStyle = gl;
       ctx.beginPath();
       ctx.moveTo(camScreenX - 7, camScreenY - 20);
-      ctx.lineTo(camScreenX - 48, camScreenY - 125);
-      ctx.lineTo(camScreenX + 48, camScreenY - 125);
+      ctx.lineTo(camScreenX - 40, camScreenY - 110);
+      ctx.lineTo(camScreenX + 40, camScreenY - 110);
       ctx.lineTo(camScreenX + 7, camScreenY - 20);
       ctx.fill();
       ctx.restore();

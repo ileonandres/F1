@@ -8,7 +8,7 @@ import {
   UPGRADE_COSTS,
   DRIVER_NAMES
 } from './config.js';
-import { TRACKS, CHAMPIONSHIP_LENGTHS, CATEGORIES } from './tracks.js';
+import { CATEGORIES, getCategoryTracks, getChampionshipLengthsForCategory } from './tracks.js';
 import { ctx, gameState, formatLapTime } from './state.js';
 import { minimapCanvas } from './minimap.js';
 import { soundEngine } from './audio.js';
@@ -186,8 +186,9 @@ function drawTireSelectMenu() {
     return;
   }
 
+  const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
   ctx.fillStyle = '#ffd400';
-  ctx.fillText('PISTA ' + (gameState.trackIndex + 1) + '/' + TRACKS.length + ': ' + TRACKS[gameState.trackIndex].name.toUpperCase(), CANVAS_WIDTH / 2, 274);
+  ctx.fillText('PISTA ' + (gameState.trackIndex + 1) + '/' + catTracks.length + ': ' + catTracks[gameState.trackIndex].name.toUpperCase(), CANVAS_WIDTH / 2, 274);
   ctx.fillStyle = '#bbb';
   ctx.fillText('Mejor vuelta: ' + formatLapTime(gameState.bestLap) + '  ·  Esc / toca aquí: cambiar pista', CANVAS_WIDTH / 2, 291);
 
@@ -209,7 +210,8 @@ function drawTrackSelectMenu() {
   ctx.font = 'bold 17px "Courier New"';
   ctx.fillText('ELIGE PISTA', CANVAS_WIDTH / 2, 22);
 
-  const track = TRACKS[gameState.trackIndex];
+  const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
+  const track = catTracks[gameState.trackIndex];
   ctx.fillStyle = 'rgba(255,255,255,.07)';
   ctx.fillRect(CANVAS_WIDTH / 2 - 105, 30, 210, 168);
   ctx.drawImage(minimapCanvas, CANVAS_WIDTH / 2 - 100, 33, 200, 162);
@@ -249,21 +251,21 @@ function drawTrackSelectMenu() {
     232
   );
 
-  // Grilla ordenada en 2 filas de 9 pistas para que todas las pistas entren cómodamente
-  const cols = 9;
-  const cellW = 28;
+  // Grilla ordenada en 2 filas de hasta 10 pistas para que entren todas cómodamente
+  const cols = 10;
+  const cellW = 26;
   const cellH = 14;
   const gridStartX = CANVAS_WIDTH / 2 - (cols * cellW) / 2;
-  for (let i = 0; i < TRACKS.length; i++) {
+  for (let i = 0; i < catTracks.length; i++) {
     const col = i % cols;
     const row = Math.floor(i / cols);
     const bx = gridStartX + col * cellW;
     const by = 240 + row * 17;
     ctx.fillStyle = i === gameState.trackIndex ? '#ffd400' : i < gameState.unlockedTracks ? '#555' : '#222';
-    ctx.fillRect(bx, by, 24, cellH);
+    ctx.fillRect(bx, by, 22, cellH);
     ctx.fillStyle = i === gameState.trackIndex ? '#000' : i < gameState.unlockedTracks ? '#fff' : '#666';
     ctx.font = 'bold 10px "Courier New"';
-    ctx.fillText(i < gameState.unlockedTracks ? String(i + 1) : 'x', bx + 12, by + 11);
+    ctx.fillText(i < gameState.unlockedTracks ? String(i + 1) : 'x', bx + 11, by + 11);
   }
 
   ctx.font = '10px "Courier New"';
@@ -271,7 +273,7 @@ function drawTrackSelectMenu() {
   if (gameState.forcedTrackIndex != null) {
     ctx.fillStyle = '#ffd400';
     ctx.fillText('¡PISTA NUEVA! Debes correrla ahora', CANVAS_WIDTH / 2, 285);
-  } else if (gameState.unlockedTracks < TRACKS.length) {
+  } else if (gameState.unlockedTracks < catTracks.length) {
     ctx.fillText('Top 3 en la pista ' + gameState.unlockedTracks + ' desbloquea la ' + (gameState.unlockedTracks + 1), CANVAS_WIDTH / 2, 285);
   }
 
@@ -301,18 +303,19 @@ function drawTrackSelectMenu() {
   ctx.fillText('CAT: ' + activeCat.name.toUpperCase(), 18, 118);
 
   if (gameState.unlockedCategories > 1) {
-    const nextCat = CATEGORIES[1];
+    const otherCatIdx = (gameState.activeCategoryIndex + 1) % gameState.unlockedCategories;
+    const otherCat = CATEGORIES[otherCatIdx];
     ctx.fillStyle = 'rgba(0, 229, 255, 0.16)';
     ctx.fillRect(CANVAS_WIDTH - 134, 34, 126, 28);
-    ctx.strokeStyle = '#00e5ff';
+    ctx.strokeStyle = otherCat.color;
     ctx.lineWidth = 1;
     ctx.strokeRect(CANVAS_WIDTH - 134, 34, 126, 28);
-    ctx.fillStyle = '#00e5ff';
+    ctx.fillStyle = otherCat.color;
     ctx.font = 'bold 9px "Courier New"';
-    ctx.fillText('★ ' + nextCat.name.toUpperCase(), CANVAS_WIDTH - 128, 46);
+    ctx.fillText('★ ' + otherCat.name.toUpperCase(), CANVAS_WIDTH - 128, 46);
     ctx.fillStyle = '#cde';
     ctx.font = '8px "Courier New"';
-    ctx.fillText('Desbloqueada (próx.)', CANVAS_WIDTH - 128, 57);
+    ctx.fillText('Tab / toca para cambiar', CANVAS_WIDTH - 128, 57);
   }
 
   if (gameState.championship) {
@@ -322,12 +325,13 @@ function drawTrackSelectMenu() {
     ctx.fillStyle = '#ff9a8a';
     ctx.fillText('Esc: abandonar', 8, 102);
   } else {
-    const modeLen = CHAMPIONSHIP_LENGTHS[gameState.gameMode - 1];
+    const catLengths = getChampionshipLengthsForCategory(gameState.activeCategoryIndex);
+    const modeLen = catLengths[gameState.gameMode - 1];
     const modeLabel =
       gameState.gameMode === 0
         ? 'RÁPIDA'
-        : modeLen === TRACKS.length
-          ? 'CAMP. TODAS (' + TRACKS.length + ')'
+        : modeLen === catTracks.length
+          ? 'CAMP. TODAS (' + catTracks.length + ')'
           : 'CAMP. ' + modeLen + ' RONDAS';
     ctx.fillText(modeLabel, 8, 66);
   }
@@ -645,9 +649,10 @@ export function drawMenuAndOverlays() {
     );
 
     if (race.newUnlock) {
+      const catTracks = getCategoryTracks(gameState.activeCategoryIndex);
       ctx.fillStyle = '#3ddc5a';
       ctx.font = 'bold 12px "Courier New"';
-      ctx.fillText('¡NUEVA PISTA DESBLOQUEADA: ' + TRACKS[gameState.unlockedTracks - 1].name.toUpperCase() + '!', CANVAS_WIDTH / 2, 120);
+      ctx.fillText('¡NUEVA PISTA DESBLOQUEADA: ' + catTracks[gameState.unlockedTracks - 1].name.toUpperCase() + '!', CANVAS_WIDTH / 2, 120);
     }
 
     ctx.font = '12px "Courier New"';
