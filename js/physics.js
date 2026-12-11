@@ -201,6 +201,14 @@ export function stepSimulation(dt) {
     (race.drsActive ? 1.12 : 1) *
     punctureCap;
 
+  const currentSeg = Math.floor(race.pos / SEGMENT_LENGTH) % totalSegments;
+  const nextSeg = (currentSeg + 1) % totalSegments;
+  const slope = Math.max(-0.12, Math.min(0.12, (trackGeometry.elevations[nextSeg] - trackGeometry.elevations[currentSeg]) / SEGMENT_LENGTH));
+  const headingDir = Math.cos(race.headingOffset) >= 0 ? 1 : -1;
+  const directedSlope = slope * headingDir;
+
+  let scLimit = Infinity;
+  let scCloseBehind = false;
   if (race.safetyCarTimer > 0) {
     const tp0 = (race.lap - 1) * trackLength + race.pos;
     let minGap = race.safetyCarAge >= 4 ? race.safetyCarPos - tp0 : 1e9;
@@ -210,13 +218,23 @@ export function stepSimulation(dt) {
         if (dd > 0 && dd < minGap) minGap = dd;
       }
     }
-    const gapSegs = minGap / SEGMENT_LENGTH;
-    topSpeed = Math.min(
-      topSpeed,
+    const gapSegs = Math.max(0, minGap / SEGMENT_LENGTH);
+    scCloseBehind = race.safetyCarAge >= 4 && gapSegs <= 6;
+    scLimit =
       race.safetyCarAge < 4
-        ? MAX_SPEED * 0.45
-        : MAX_SPEED * (0.388 + 0.34 * Math.max(0, Math.min(1, (gapSegs - 8) / 30)))
-    );
+        ? MAX_SPEED * 0.66
+        : gapSegs <= 5
+          ? MAX_SPEED * 0.61
+          : MAX_SPEED * (0.62 + 0.18 * Math.max(0, Math.min(1, (gapSegs - 6) / 30)));
+    topSpeed = Math.min(topSpeed, scLimit);
+  }
+
+  // Ajuste suave por pendiente (subida frena un poco, bajada permite pasar levemente sin adelantar bajo SC)
+  const slopeTopFactor = 1 - Math.max(scCloseBehind ? 0 : -0.04, Math.min(0.06, directedSlope * 0.45));
+  topSpeed *= slopeTopFactor;
+  if (race.safetyCarTimer > 0 && !race.puncture) {
+    const scFloor = scCloseBehind ? MAX_SPEED * 0.61 : MAX_SPEED * 0.62;
+    topSpeed = Math.max(scFloor, Math.min(topSpeed, MAX_SPEED * 0.84));
   }
 
   // 5. Aceleración y frenado
@@ -225,7 +243,9 @@ export function stepSimulation(dt) {
   const braking = isSpinLocked || keys.arrowdown || keys.s;
 
   const accelDelta = accelerating
-    ? (MAX_SPEED / 3.5) * (race.rain ? tire.wetSpeed : tire.drySpeed) * (1 + 0.08 * upgrades.eng)
+    ? (race.speed < topSpeed
+      ? (MAX_SPEED / 3.5) * (race.rain ? tire.wetSpeed : tire.drySpeed) * (1 + 0.08 * upgrades.eng)
+      : 0)
     : braking
       ? (race.speed > 0 ? (-MAX_SPEED / 1.5) * (1 + 0.25 * upgrades.brk) : -MAX_SPEED / 3.5)
       : (race.speed > 0 ? -MAX_SPEED / 6 : MAX_SPEED / 6);
@@ -233,7 +253,6 @@ export function stepSimulation(dt) {
   race.speed += accelDelta * dt;
 
   // 6. Carril de boxes y salidas secundarias
-  const currentSeg = Math.floor(race.pos / SEGMENT_LENGTH) % totalSegments;
   const pitOffset = (currentSeg - pitEntry + totalSegments) % totalSegments;
   const inPitWindow = pitOffset < PIT_LANE_LENGTH;
   const pitRamp = Math.min(1, pitOffset / 110, (PIT_LANE_LENGTH - pitOffset) / 30);
@@ -244,16 +263,20 @@ export function stepSimulation(dt) {
     race.playerX < 1.05 + 1.03 * pitRamp;
 
   if (!inPitWindow) race.pitDone = false;
-  if (!inPitWindow || race.playerX < 1.05) race.inPit = false;
-  else if (insidePitLane) race.inPit = true;
+  if (!inPitWindow || race.playerX < 0.92) race.inPit = false;
+  else if (insidePitLane && pitOffset < 138 && !race.pitDone) race.inPit = true;
 
   if (race.inPit) {
     if (race.speed > MAX_SPEED * 0.35) race.speed -= MAX_SPEED * 1.4 * dt;
-  } else if (Math.abs(race.playerX) > 1 && race.speed > MAX_SPEED / 4) {
-    race.speed -= MAX_SPEED * 0.7 * (1 - 0.15 * upgrades.sus) * dt;
+  } else if (!insidePitLane && Math.abs(race.playerX) > 1.12 && race.speed > MAX_SPEED / 4) {
+    const offRatio = Math.min(1, (Math.abs(race.playerX) - 1.12) / 0.45);
+    race.speed -= MAX_SPEED * 0.7 * offRatio * (1 - 0.15 * upgrades.sus) * dt;
   }
 
-  if (race.speed > topSpeed) race.speed -= MAX_SPEED * 0.4 * dt;
+  if (race.speed > topSpeed) {
+    const decelRate = race.safetyCarTimer > 0 ? 0.24 : 0.32;
+    race.speed = Math.max(topSpeed, race.speed - MAX_SPEED * decelRate * dt);
+  }
   if (braking && !isSpinLocked && race.speed <= 60) race.stopHoldTime = (race.stopHoldTime || 0) + dt;
   else if (!braking || race.speed > 200) race.stopHoldTime = 0;
 
@@ -353,7 +376,6 @@ export function stepSimulation(dt) {
   }
   race.headingOffset = wrapAngle(relHeading + camBaseAngle);
 
-  const nextSeg = (currentSeg + 1) % totalSegments;
   const targetCamHeading =
     Math.atan2(
       trackGeometry.centerY[nextSeg] - trackGeometry.centerY[currentSeg],
@@ -462,8 +484,8 @@ export function stepSimulation(dt) {
   if (Math.abs(race.slideVel) > 0.12) race.speed *= 1 - 0.25 * dt;
 
   // 12. Entrada automática a boxes
-  if (race.inPit && pitOffset > PIT_LANE_LENGTH - 35) {
-    race.playerX += (0.9 - race.playerX) * Math.min(1, dt * 4);
+  if (race.inPit && pitOffset > PIT_LANE_LENGTH - 55) {
+    race.playerX += (0.55 - race.playerX) * Math.min(1, dt * 5);
   }
   if (race.inPit && !race.pitDone && pitOffset >= 138 && pitOffset <= 142 && !race.isQualifying) {
     race.pitDone = true;
@@ -476,9 +498,8 @@ export function stepSimulation(dt) {
 
   // 13. Avance longitudinal y pendiente
   gameState.bgScroll -= trackGeometry.rawAngles[currentSeg] * ((race.speed * Math.cos(race.headingOffset) * dt) / SEGMENT_LENGTH) * 305.58;
-  if (Math.abs(race.speed) > 300) {
-    const slope = Math.max(-0.12, Math.min(0.12, (trackGeometry.elevations[nextSeg] - trackGeometry.elevations[currentSeg]) / SEGMENT_LENGTH));
-    race.speed -= slope * (Math.cos(race.headingOffset) >= 0 ? 1 : -1) * MAX_SPEED * 0.95 * dt;
+  if (Math.abs(race.speed) > 300 && race.speed < topSpeed) {
+    race.speed -= directedSlope * MAX_SPEED * 0.55 * dt;
   }
 
   race.pos += race.speed * Math.cos(race.headingOffset) * dt;
@@ -608,6 +629,8 @@ export function stepSimulation(dt) {
     };
   }
   race.wetness += ((race.rain ? 1 : 0) - race.wetness) * Math.min(1, dt * 0.4);
+  const rainBase = race.rainLevel ?? (race.rain ? 1 : 0);
+  race.rainLevel = rainBase + ((race.rain ? 1 : 0) - rainBase) * Math.min(1, dt * 0.55);
   if (race.banner.timer > 0) race.banner.timer -= dt;
 
   // 18. Sistema DRS
@@ -710,7 +733,7 @@ export function stepSimulation(dt) {
     race.banner = {
       timer: 5,
       text: '¡SAFETY CAR!',
-      sub: 'Accidente: ' + DRIVER_NAMES[victimIdx] + ' · límite 150 km/h',
+      sub: 'Accidente: ' + DRIVER_NAMES[victimIdx] + ' · límite 205 km/h',
       color: '#ffd400'
     };
     soundEngine.warn();
@@ -733,7 +756,7 @@ export function stepSimulation(dt) {
         race.safetyCarPos = leaderPos + 30 * SEGMENT_LENGTH;
         sendRadio('Safety car en pista');
       } else {
-        race.safetyCarPos += MAX_SPEED * 0.4 * dt;
+        race.safetyCarPos += MAX_SPEED * 0.62 * dt;
       }
       const carsAheadSc = race.cars.filter(o => !o.out && o.trackPos > totalProgress).sort((a, b) => b.trackPos - a.trackPos);
       const carsBehindSc = race.cars.filter(o => !o.out && o.trackPos <= totalProgress).sort((a, b) => b.trackPos - a.trackPos);

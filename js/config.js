@@ -16,6 +16,8 @@ export const PIT_LANE_LENGTH = 200;
 
 export const RIVAL_MAX_HP = 100;
 
+export const CAMERA_NAMES = ['Clásica', 'Retrovisor', 'Lateral', 'Cenital', 'Helicóptero', '3D Libre'];
+
 export const TIRE_COMPOUNDS = [
   {
     name: 'SS BLANDO',

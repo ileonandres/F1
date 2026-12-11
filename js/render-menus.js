@@ -8,7 +8,7 @@ import {
   UPGRADE_COSTS,
   DRIVER_NAMES
 } from './config.js';
-import { TRACKS, CHAMPIONSHIP_LENGTHS } from './tracks.js';
+import { TRACKS, CHAMPIONSHIP_LENGTHS, CATEGORIES } from './tracks.js';
 import { ctx, gameState, formatLapTime } from './state.js';
 import { minimapCanvas } from './minimap.js';
 import { soundEngine } from './audio.js';
@@ -293,6 +293,28 @@ function drawTrackSelectMenu() {
   ctx.fillText('MODO (C):', 8, 54);
   ctx.fillStyle = '#ffd400';
 
+  const activeCat = CATEGORIES[gameState.activeCategoryIndex] || CATEGORIES[0];
+  ctx.fillStyle = activeCat.color;
+  ctx.fillRect(8, 108, 6, 12);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 10px "Courier New"';
+  ctx.fillText('CAT: ' + activeCat.name.toUpperCase(), 18, 118);
+
+  if (gameState.unlockedCategories > 1) {
+    const nextCat = CATEGORIES[1];
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.16)';
+    ctx.fillRect(CANVAS_WIDTH - 134, 34, 126, 28);
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(CANVAS_WIDTH - 134, 34, 126, 28);
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = 'bold 9px "Courier New"';
+    ctx.fillText('★ ' + nextCat.name.toUpperCase(), CANVAS_WIDTH - 128, 46);
+    ctx.fillStyle = '#cde';
+    ctx.font = '8px "Courier New"';
+    ctx.fillText('Desbloqueada (próx.)', CANVAS_WIDTH - 128, 57);
+  }
+
   if (gameState.championship) {
     ctx.fillText('CAMPEONATO', 8, 66);
     ctx.fillText('Ronda ' + (gameState.championship.round + 1) + '/' + gameState.championship.length, 8, 78);
@@ -311,9 +333,171 @@ function drawTrackSelectMenu() {
   }
 }
 
+function drawChampionshipTrophy(cx, cy, now) {
+  const shimmer = 0.5 + 0.5 * Math.sin(now / 260);
+  // Asas laterales
+  ctx.strokeStyle = '#f2b705';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(cx - 17, cy - 16, 8, Math.PI * 0.55, Math.PI * 1.45);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx + 17, cy - 16, 8, -Math.PI * 0.45, Math.PI * 0.45);
+  ctx.stroke();
+
+  // Copa dorada
+  const cupGrad = ctx.createLinearGradient(cx - 18, cy - 30, cx + 18, cy);
+  cupGrad.addColorStop(0, '#ffe875');
+  cupGrad.addColorStop(0.45, '#ffd400');
+  cupGrad.addColorStop(1, '#c88a00');
+  ctx.fillStyle = cupGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx - 18, cy - 28);
+  ctx.lineTo(cx + 18, cy - 28);
+  ctx.lineTo(cx + 12, cy - 4);
+  ctx.lineTo(cx - 12, cy - 4);
+  ctx.closePath();
+  ctx.fill();
+
+  // Brillo animado sobre la copa
+  ctx.fillStyle = 'rgba(255,255,255,' + (0.2 + 0.35 * shimmer) + ')';
+  ctx.fillRect(cx - 9 + shimmer * 6, cy - 26, 4, 18);
+
+  // Borde superior y tallo
+  ctx.fillStyle = '#fff3b0';
+  ctx.fillRect(cx - 20, cy - 31, 40, 4);
+  ctx.fillStyle = '#e0a400';
+  ctx.fillRect(cx - 4, cy - 4, 8, 12);
+  ctx.fillRect(cx - 10, cy + 6, 20, 4);
+
+  // Pedestal oscuro con placa dorada
+  ctx.fillStyle = '#241b16';
+  ctx.fillRect(cx - 16, cy + 10, 32, 13);
+  ctx.fillStyle = '#ffd400';
+  ctx.fillRect(cx - 10, cy + 13, 20, 7);
+  ctx.fillStyle = '#111';
+  ctx.font = 'bold 7px "Courier New"';
+  ctx.textAlign = 'center';
+  ctx.fillText('1º', cx, cy + 19);
+}
+
+function drawChampionCeremony() {
+  const ch = gameState.championship;
+  const now = performance.now();
+  const rows = getChampionshipStandings();
+  const top3 = rows.slice(0, 3);
+
+  // Fondo ceremonial con foco dorado
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_HEIGHT);
+  bgGrad.addColorStop(0, '#090c1a');
+  bgGrad.addColorStop(1, '#1a122e');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  const glow = ctx.createRadialGradient(CANVAS_WIDTH / 2, 92, 6, CANVAS_WIDTH / 2, 92, 145);
+  glow.addColorStop(0, 'rgba(255, 212, 0, 0.34)');
+  glow.addColorStop(0.55, 'rgba(255, 160, 0, 0.12)');
+  glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+  // Fuegos artificiales suaves a los costados
+  for (let fw = 0; fw < 2; fw++) {
+    const phase = ((now / 1400) + fw * 0.5) % 1;
+    const fx = fw === 0 ? 74 : CANVAS_WIDTH - 74;
+    const fy = 66 + fw * 14;
+    const radius = 8 + phase * 34;
+    const alpha = Math.max(0, 1 - phase);
+    for (let ray = 0; ray < 10; ray++) {
+      const ang = (ray / 10) * Math.PI * 2 + fw;
+      ctx.fillStyle = fw === 0 ? 'rgba(255,212,0,' + alpha + ')' : 'rgba(0,229,255,' + alpha + ')';
+      ctx.fillRect(fx + Math.cos(ang) * radius, fy + Math.sin(ang) * radius, 2.5, 2.5);
+    }
+  }
+
+  // Confeti animado cayendo
+  const confettiColors = ['#ffd400', '#00e5ff', '#ff2fb0', '#3ddc5a', '#ffffff', '#ff6a00'];
+  for (let i = 0; i < 42; i++) {
+    const cx = ((i * 59 + Math.sin(now / 500 + i) * 18) % CANVAS_WIDTH + CANVAS_WIDTH) % CANVAS_WIDTH;
+    const cy = ((i * 37 + (now / 18) * (0.7 + (i % 4) * 0.25)) % (CANVAS_HEIGHT + 20)) - 10;
+    ctx.fillStyle = confettiColors[i % confettiColors.length];
+    ctx.fillRect(cx, cy, (i % 2) ? 4 : 3, (i % 3) ? 3 : 5);
+  }
+
+  // Título principal
+  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.font = 'bold 21px "Courier New"';
+  ctx.fillText('¡CAMPEÓN DEL MUNDO!', CANVAS_WIDTH / 2 + 1, 29);
+  ctx.fillStyle = '#ffd400';
+  ctx.fillText('¡CAMPEÓN DEL MUNDO!', CANVAS_WIDTH / 2, 28);
+
+  ctx.font = '11px "Courier New"';
+  ctx.fillStyle = '#e8ecf4';
+  ctx.fillText(
+    'Campeonato de ' + ch.length + ' rondas · ' + ch.playerPoints + ' pts' +
+    (ch.bonus ? ' · Bono +' + ch.bonus + ' cr' : ''),
+    CANVAS_WIDTH / 2,
+    46
+  );
+
+  // Trofeo central
+  drawChampionshipTrophy(CANVAS_WIDTH / 2, 106, now);
+
+  // Podio Top 3
+  const podiumSlots = [
+    { idx: 1, x: 112, topY: 162, h: 42, color: '#cfd6e0', label: '2º' },
+    { idx: 0, x: 240, topY: 146, h: 58, color: '#ffd400', label: '1º' },
+    { idx: 2, x: 368, topY: 170, h: 34, color: '#d48746', label: '3º' }
+  ];
+  for (const slot of podiumSlots) {
+    const entry = top3[slot.idx];
+    if (!entry) continue;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(slot.x - 58, slot.topY, 116, slot.h);
+    ctx.fillStyle = slot.color;
+    ctx.fillRect(slot.x - 58, slot.topY, 116, 4);
+
+    ctx.fillStyle = entry.isPlayer ? '#ffd400' : '#ffffff';
+    ctx.font = 'bold 11px "Courier New"';
+    ctx.fillText(slot.label + ' ' + entry.name.slice(0, 14), slot.x, slot.topY + 18);
+    ctx.fillStyle = '#bbb';
+    ctx.font = '10px "Courier New"';
+    ctx.fillText(entry.points + ' pts', slot.x, slot.topY + 31);
+  }
+
+  // Cartel de desbloqueo de la siguiente categoría
+  const unlockedCat = ch.unlockedCategory || (gameState.unlockedCategories > 1 ? CATEGORIES[1] : null);
+  if (unlockedCat) {
+    const boxY = 216;
+    ctx.fillStyle = 'rgba(0, 229, 255, 0.16)';
+    ctx.fillRect(38, boxY, CANVAS_WIDTH - 76, 44);
+    ctx.strokeStyle = '#00e5ff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(38, boxY, CANVAS_WIDTH - 76, 44);
+
+    ctx.fillStyle = '#00e5ff';
+    ctx.font = 'bold 12px "Courier New"';
+    ctx.fillText('★ NUEVA CATEGORÍA DESBLOQUEADA: ' + unlockedCat.name.toUpperCase() + ' ★', CANVAS_WIDTH / 2, boxY + 18);
+    ctx.fillStyle = '#dffaff';
+    ctx.font = '10px "Courier New"';
+    ctx.fillText('Nuevas pistas se sumarán próximamente a esta categoría', CANVAS_WIDTH / 2, boxY + 34);
+  }
+
+  ctx.fillStyle = '#ffd400';
+  ctx.font = 'bold 11px "Courier New"';
+  ctx.fillText('Enter / toca: ver tabla final de posiciones', CANVAS_WIDTH / 2, CANVAS_HEIGHT - 12);
+  ctx.textAlign = 'left';
+}
+
 function drawChampionshipStandings() {
   const race = gameState.race;
   const ch = gameState.championship;
+
+  if (ch.finished && ch.rank === 1 && !gameState.championCeremonyDone) {
+    drawChampionCeremony();
+    return;
+  }
 
   ctx.fillStyle = 'rgba(0,0,0,.92)';
   ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);

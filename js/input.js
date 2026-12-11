@@ -1,6 +1,6 @@
-import { CANVAS_WIDTH, CANVAS_HEIGHT, DRIVER_NAMES } from './config.js';
+import { CANVAS_WIDTH, CANVAS_HEIGHT, DRIVER_NAMES, CAMERA_NAMES } from './config.js';
 import { TRACKS, CHAMPIONSHIP_LENGTHS } from './tracks.js';
-import { canvas, gameState, buyUpgrade } from './state.js';
+import { canvas, gameState, buyUpgrade, showPopup } from './state.js';
 import { soundEngine } from './audio.js';
 import {
   initSession,
@@ -11,6 +11,11 @@ import {
   startRaceFromGrid,
   retireInPits
 } from './race-flow.js';
+
+function cycleCameraMode() {
+  gameState.cameraMode = (gameState.cameraMode + 1) % CAMERA_NAMES.length;
+  showPopup('Cámara: ' + CAMERA_NAMES[gameState.cameraMode], '#00e5ff');
+}
 
 function startChampionshipOrEnterTireMenu() {
   if (gameState.gameMode > 0 && !gameState.championship) {
@@ -26,36 +31,27 @@ function startChampionshipOrEnterTireMenu() {
 }
 
 export function setupInput() {
+  const clearKeys = () => {
+    for (const k of Object.keys(gameState.keys)) gameState.keys[k] = 0;
+  };
+  window.addEventListener('blur', clearKeys);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearKeys();
+  });
+
   window.onkeydown = event => {
     const race = gameState.race;
     const keys = gameState.keys;
     soundEngine.init();
 
     const key = event.key.toLowerCase();
-    if (key === ' ') event.preventDefault();
+    if (key === ' ' || key === 'arrowup' || key === 'arrowdown' || key === 'arrowleft' || key === 'arrowright') {
+      event.preventDefault();
+    }
 
-    if (key === ' ') {
-      if (race.pitStopTimer > 0) {
-        race.pitHit = true;
-        return;
-      }
-      if (
-        !event.repeat &&
-        race.speed < 1500 &&
-        !gameState.inMenu &&
-        !gameState.inShop &&
-        !gameState.showingStandings &&
-        !gameState.showingQualiGrid &&
-        !gameState.askingQuali &&
-        !gameState.paused &&
-        !race.over &&
-        race.countdown <= 0 &&
-        !(race.spinTimer > 0)
-      ) {
-        keys[' '] = 1;
-        setTimeout(() => { keys[' '] = 0; }, 220);
-        return;
-      }
+    if (key === ' ' && race.pitStopTimer > 0) {
+      race.pitHit = true;
+      return;
     }
 
     keys[key] = 1;
@@ -73,6 +69,12 @@ export function setupInput() {
       !gameState.askingQuali &&
       !race.over;
 
+    if (key === 'n' && inActiveRace) {
+      soundEngine.musicEnabled = !soundEngine.musicEnabled;
+      showPopup('Música: ' + (soundEngine.musicEnabled ? 'SÍ' : 'NO'), '#00e5ff');
+      return;
+    }
+
     if (key === 'p' && inActiveRace) {
       gameState.paused = !gameState.paused;
       return;
@@ -82,7 +84,7 @@ export function setupInput() {
       return;
     }
     if (key === 'v' && inActiveRace) {
-      gameState.cameraMode = (gameState.cameraMode + 1) % 6;
+      cycleCameraMode();
       return;
     }
     if (key === 'k' && inActiveRace) {
@@ -105,6 +107,10 @@ export function setupInput() {
     }
     if (gameState.showingStandings) {
       if (key === 'enter') {
+        if (gameState.championship.finished && gameState.championship.rank === 1 && !gameState.championCeremonyDone) {
+          gameState.championCeremonyDone = true;
+          return;
+        }
         if (gameState.championship.finished) gameState.championship = null;
         initSession();
       }
@@ -163,8 +169,13 @@ export function setupInput() {
     }
 
     if (key === 'enter' && race.over) {
-      if (gameState.championship) gameState.showingStandings = true;
-      else initSession();
+      if (gameState.championship) {
+        gameState.championCeremonyDone = false;
+        gameState.showingStandings = true;
+        if (gameState.championship.finished && gameState.championship.rank === 1) soundEngine.champion();
+      } else {
+        initSession();
+      }
     }
     if (key === 'enter' && gameState.paused) {
       gameState.paused = false;
@@ -202,6 +213,10 @@ export function setupInput() {
         return;
       }
       if (gameState.showingStandings) {
+        if (gameState.championship.finished && gameState.championship.rank === 1 && !gameState.championCeremonyDone) {
+          gameState.championCeremonyDone = true;
+          return;
+        }
         if (gameState.championship.finished) gameState.championship = null;
         initSession();
         return;
@@ -283,12 +298,17 @@ export function setupInput() {
         return;
       }
       if (race.over) {
-        if (gameState.championship) gameState.showingStandings = true;
-        else initSession();
+        if (gameState.championship) {
+          gameState.championCeremonyDone = false;
+          gameState.showingStandings = true;
+          if (gameState.championship.finished && gameState.championship.rank === 1) soundEngine.champion();
+        } else {
+          initSession();
+        }
         return;
       }
       if (ty < 24 && tx > 180 && tx < 330) {
-        gameState.cameraMode = (gameState.cameraMode + 1) % 6;
+        cycleCameraMode();
         return;
       }
       if (ty < 24 && tx < 90) {

@@ -67,10 +67,10 @@ export function computeRivalTargetSpeed(rival, playerProgress) {
 
   if (race.safetyCarTimer > 0) {
     const gapFactor = rival.scTargetPos === undefined ? 0 : (rival.scTargetPos - rival.trackPos) / (20 * SEGMENT_LENGTH);
-    targetSpeed = Math.min(MAX_SPEED * 0.72, MAX_SPEED * 0.4 * (1 + Math.max(-0.35, Math.min(0.9, gapFactor))));
+    targetSpeed = Math.min(MAX_SPEED * 0.82, MAX_SPEED * 0.62 * (1 + Math.max(-0.22, Math.min(0.45, gapFactor))));
     if (rival.trackPos < playerProgress) {
       const gapSegs = (playerProgress - rival.trackPos) / SEGMENT_LENGTH;
-      targetSpeed = Math.min(targetSpeed, Math.max(0, race.speed) * Math.min(1.5, Math.max(0.3, (gapSegs - 2) / 6)));
+      targetSpeed = Math.min(targetSpeed, Math.max(0, race.speed) * Math.min(1.5, Math.max(0.4, (gapSegs - 2) / 6)));
     }
   }
 
@@ -178,7 +178,7 @@ export function damageRival(rival, damageAmount) {
           race.banner = {
             timer: 5,
             text: '¡SAFETY CAR!',
-            sub: 'Accidente: ' + driverName + ' · límite 150 km/h',
+            sub: 'Accidente: ' + driverName + ' · límite 205 km/h',
             color: '#ffd400'
           };
           soundEngine.warn();

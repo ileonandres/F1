@@ -6,7 +6,7 @@ import {
   POINTS_TABLE,
   RIVAL_MAX_HP
 } from './config.js';
-import { TRACKS } from './tracks.js';
+import { TRACKS, CATEGORIES } from './tracks.js';
 import { gameState, getMaxHp, saveProgress } from './state.js';
 import { buildTrackGeometry } from './track-builder.js';
 import { rebuildMinimap } from './minimap.js';
@@ -74,7 +74,7 @@ export function selectTire(tireIndex) {
     race.pitMinigamePhase = 0;
     race.pitHit = false;
     race.pitJudged = false;
-    race.inPit = false;
+    race.inPit = true;
     race.hp = Math.min(getMaxHp(), race.hp + 35);
   } else {
     race.hp = getMaxHp();
@@ -133,6 +133,12 @@ export function finalizeRaceChampionship(totalProgress, isDnf) {
       saveProgress();
     }
     ch.bonus = bonus;
+
+    if (rank === 1 && gameState.unlockedCategories < CATEGORIES.length) {
+      gameState.unlockedCategories++;
+      ch.unlockedCategory = CATEGORIES[gameState.unlockedCategories - 1];
+      saveProgress();
+    }
   }
 }
 
@@ -325,6 +331,7 @@ export function initSession() {
     visualRoll: 0,
     hp: getMaxHp(),
     rain: false,
+    rainLevel: 0,
     wetness: 0,
     soakedTimer: 0,
     waterWarnTimer: 0,

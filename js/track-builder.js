@@ -12,7 +12,8 @@ export const trackGeometry = {
   decorations: [],
   drsZones: [],
   elevations: [],
-  pitExits: []
+  pitExits: [],
+  bridgeSegments: []
 };
 
 function wrapSegmentIndex(segmentIndex, totalSegments = gameState.totalSegments) {
@@ -294,16 +295,25 @@ export function buildTrackGeometry(trackIndex) {
 
   pitExits.length = 0;
 
-  // 5. Decoración lateral (evitando túneles, puentes altos y entradas a boxes)
+  // 5. Lista de segmentos de puente y decoración lateral (evitando túneles, puentes altos y entradas a boxes)
   const tunnelRange = track.tunnelRange;
+  const bridgeSegments = trackGeometry.bridgeSegments;
+  bridgeSegments.length = 0;
   decorations.length = 0;
   for (let i = 0; i < totalSegments; i++) {
     const items = [];
     const nearTunnel = tunnelRange && i >= tunnelRange[0] - 14 && i <= tunnelRange[1] + 14;
     const bridgeInfo = getBridgeSegmentInfo(i, track);
     const nearBridge = bridgeInfo.isOpenSpan || bridgeInfo.isRamp;
+    if (nearBridge && elevations[i] > 20) bridgeSegments.push(i);
 
-    if (!nearTunnel && !nearBridge && i % 5 === 0 && elevations[i] < 1900) {
+    let nearCrossoverUnder = false;
+    if (gameState.bridgeCrossover) {
+      const distUnder = Math.abs(wrapSegmentIndex(i - gameState.bridgeCrossover.lo, totalSegments));
+      nearCrossoverUnder = Math.min(distUnder, totalSegments - distUnder) <= 18;
+    }
+
+    if (!nearTunnel && !nearBridge && !nearCrossoverUnder && i % 5 === 0 && elevations[i] < 1900) {
       const hash1 = ((i * 2654435761) >>> 0) / 4294967296;
       const hash2 = (((i * 40503 + 7) >>> 0) % 1000) / 1000;
       const side = i % 10 === 0 ? -1 : 1;

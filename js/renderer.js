@@ -6,7 +6,7 @@ import {
   TIMES_OF_DAY
 } from './config.js';
 import { TRACKS } from './tracks.js';
-import { ctx, gameState, wrapAngle, shadeHex, getMaxHp } from './state.js';
+import { ctx, gameState, wrapAngle, shadeHex, lerpHex, getMaxHp } from './state.js';
 import { trackGeometry, getTrackTangent, isInTunnel } from './track-builder.js';
 import { drawNightSky } from './sky.js';
 import { drawParticles } from './particles.js';
@@ -40,7 +40,18 @@ export function drawFrame() {
   const bgScroll = gameState.bgScroll;
   const isChaseCam = camMode < 2 || camMode === 4;
   const timeIndex = (gameState.raceNumber - 1) % 3;
-  const timeOfDay = TIMES_OF_DAY[timeIndex];
+  const baseTimeOfDay = TIMES_OF_DAY[timeIndex];
+  const rainSky = Math.max(0, Math.min(1, race.rainLevel ?? (race.rain ? 1 : 0)));
+  const stormSkyPalette = [['#1e232c', '#3c434f'], ['#1a1e28', '#343946'], ['#05070c', '#131722']][timeIndex];
+  const timeOfDay = rainSky > 0.01
+    ? {
+        ...baseTimeOfDay,
+        sky: [
+          lerpHex(baseTimeOfDay.sky[0], stormSkyPalette[0], rainSky),
+          lerpHex(baseTimeOfDay.sky[1], stormSkyPalette[1], rainSky)
+        ]
+      }
+    : baseTimeOfDay;
   const track = TRACKS[gameState.trackIndex];
 
   const groundColors = track.groundColors.map(col => shadeHex(col, [1, 0.8, 0.35][timeIndex]));
@@ -84,12 +95,15 @@ export function drawFrame() {
   const sunPosY = timeOfDay.celestialBody.y + pitchPx * 0.6;
 
   // 1. Cielo, estrellas, sol/luna y paisaje lejano
-  drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunDeltaX);
+  drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunDeltaX, rainSky, bgScroll);
   if (timeOfDay.hasStars) drawNightSky();
+  ctx.save();
+  ctx.globalAlpha = Math.max(0.1, 1 - 0.88 * rainSky);
   ctx.fillStyle = timeOfDay.celestialBody.color;
   ctx.beginPath();
   ctx.arc(CANVAS_WIDTH / 2 + sunDeltaX, sunPosY, timeOfDay.celestialBody.radius, 0, 7);
   ctx.fill();
+  ctx.restore();
   drawHorizonLandscape(bgScroll, horizonY, mountainColor, timeIndex, track);
 
   ctx.fillStyle = groundColors[0];

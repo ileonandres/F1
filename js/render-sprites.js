@@ -31,7 +31,7 @@ export function drawRivalHealthBar(centerX, topY, barWidth, hp) {
   ctx.fillRect(centerX - barWidth / 2, topY - 4, barWidth * ratio, barHeight);
 }
 
-export function drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunDeltaX) {
+export function drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunDeltaX, rainLevel = 0, bgScroll = 0) {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
   skyGrad.addColorStop(0, timeOfDay.sky[0]);
   skyGrad.addColorStop(1, timeOfDay.sky[1]);
@@ -43,7 +43,7 @@ export function drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunD
     return 0.5 + 0.5 * Math.cos(angle);
   };
 
-  const shadowStrength = [0.54, 0.80, 0.42][timeIndex] || 0.54;
+  const shadowStrength = ([0.54, 0.80, 0.42][timeIndex] || 0.54) * (1 - 0.55 * rainLevel);
   const shadowGrad = ctx.createLinearGradient(0, 0, CANVAS_WIDTH, 0);
   for (const stop of [0, 0.5, 1]) {
     const darkness = Math.pow(1 - lightFactorAt(stop * CANVAS_WIDTH), 1.2) * shadowStrength;
@@ -53,15 +53,34 @@ export function drawDirectionalSky(timeOfDay, timeIndex, horizonY, sunPosY, sunD
   ctx.fillRect(0, 0, CANVAS_WIDTH, horizonY + 1);
 
   const sunScreenX = CANVAS_WIDTH / 2 + sunDeltaX;
-  if (Math.abs(sunDeltaX) < 620) {
+  const sunVisibility = Math.max(0, 1 - 0.85 * rainLevel);
+  if (Math.abs(sunDeltaX) < 620 && sunVisibility > 0.02) {
     const haloRadius = timeIndex === 1 ? 320 : 260;
     const halo = ctx.createRadialGradient(sunScreenX, sunPosY, 4, sunScreenX, sunPosY, haloRadius);
     const haloRgb = timeIndex === 1 ? '255, 205, 115' : timeIndex === 0 ? '255, 250, 215' : '185, 210, 255';
-    const haloAlpha = timeIndex === 1 ? 0.62 : timeIndex === 0 ? 0.42 : 0.24;
-    halo.addColorStop(0, 'rgba(' + haloRgb + ', ' + haloAlpha + ')');
+    const haloAlpha = (timeIndex === 1 ? 0.62 : timeIndex === 0 ? 0.42 : 0.24) * sunVisibility;
+    halo.addColorStop(0, 'rgba(' + haloRgb + ', ' + haloAlpha.toFixed(3) + ')');
     halo.addColorStop(1, 'rgba(' + haloRgb + ', 0)');
     ctx.fillStyle = halo;
     ctx.fillRect(0, 0, CANVAS_WIDTH, horizonY + 1);
+  }
+
+  // Nubes densas gris oscuro al llover
+  if (rainLevel > 0.04) {
+    const drift = (performance.now() / 1000) * 6;
+    const cloudRgb = timeIndex === 2 ? '16, 20, 28' : '38, 44, 54';
+    ctx.save();
+    for (let i = 0; i < 9; i++) {
+      const cx = (((i * 92 + bgScroll * 0.35 + drift * (1 + (i % 3) * 0.2)) % 680) + 680) % 680 - 100;
+      const cy = 14 + (i % 3) * 24;
+      const rx = 58 + (i % 4) * 18;
+      const ry = 16 + (i % 3) * 7;
+      ctx.fillStyle = 'rgba(' + cloudRgb + ', ' + ((0.38 + (i % 2) * 0.16) * rainLevel).toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 }
 

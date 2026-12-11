@@ -20,6 +20,9 @@ export const gameState = {
   activeTire: TIRE_COMPOUNDS[3],
   trackIndex: 0,
   unlockedTracks: TRACKS.length,
+  unlockedCategories: 1,
+  activeCategoryIndex: 0,
+  championCeremonyDone: false,
   bestLapsByTrack: Array(TRACKS.length).fill(null),
   inPitMenu: false,
   inShop: false,
@@ -50,6 +53,8 @@ try {
   if (savedCredits !== null) gameState.credits = +savedCredits;
   const savedUpgrades = localStorage.getItem('f1up');
   if (savedUpgrades) Object.assign(gameState.upgrades, JSON.parse(savedUpgrades));
+  const savedCategory = localStorage.getItem('f1cat');
+  if (savedCategory !== null) gameState.unlockedCategories = Math.max(1, +savedCategory);
 } catch (err) {}
 
 export const getMaxHp = () => 100 + 30 * gameState.upgrades.arm;
@@ -76,6 +81,15 @@ export const hexToRgba = (hexColor, alpha) =>
   parseInt(hexColor.substr(5, 2), 16) + ',' +
   alpha + ')';
 
+export const lerpHex = (hexA, hexB, t) => {
+  const k = Math.max(0, Math.min(1, t));
+  return '#' + [1, 3, 5].map(off => {
+    const a = parseInt(hexA.substr(off, 2), 16);
+    const b = parseInt(hexB.substr(off, 2), 16);
+    return Math.round(a + (b - a) * k).toString(16).padStart(2, '0');
+  }).join('');
+};
+
 export function showPopup(text, color) {
   if (gameState.race) gameState.race.popup = { timer: 1.2, text, color };
 }
@@ -88,6 +102,7 @@ export function saveProgress() {
   try {
     localStorage.setItem('f1cr', gameState.credits);
     localStorage.setItem('f1up', JSON.stringify(gameState.upgrades));
+    localStorage.setItem('f1cat', gameState.unlockedCategories);
   } catch (err) {}
 }
 

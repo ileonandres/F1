@@ -1,9 +1,34 @@
 import { MAX_SPEED } from './config.js';
 import { gameState } from './state.js';
 
+const MUSIC_ROOTS = [40, 36, 38, 35];
+const MUSIC_BASS_STEPS = new Set([0, 1, 2, 3, 4, 6, 8, 9, 10, 11, 12, 14]);
+const MUSIC_BASS_OCTAVE = new Set([3, 9, 14]);
+const MUSIC_LEAD = [
+  // Frase A — arranque agresivo
+  76, 0, 76, 74, 72, 0, 76, 0, 79, 0, 81, 0, 79, 76, 74, 72,
+  // Frase B — escalada con tensión
+  74, 0, 74, 72, 71, 0, 74, 0, 77, 0, 79, 0, 81, 79, 77, 74,
+  // Frase C — clímax, notas altas
+  81, 0, 81, 79, 77, 0, 81, 0, 84, 0, 83, 81, 79, 0, 77, 76,
+  // Frase D — resolución y retorno
+  79, 0, 77, 0, 76, 74, 72, 0, 74, 0, 72, 71, 69, 0, 71, 72
+];
+// Segunda voz para armonía en frases C y D (terceras)
+const MUSIC_HARMONY = [
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+  76, 0, 76, 74, 72, 0, 76, 0, 79, 0, 79, 76, 74, 0, 72, 71,
+  74, 0, 72, 0, 71, 69, 67, 0, 69, 0, 67, 66, 64, 0, 66, 67
+];
+const midiToHz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+
 export const soundEngine = {
   enabled: true,
+  musicEnabled: true,
   audioCtx: null,
+  musicStep: 0,
+  nextNoteTime: 0,
 
   init() {
     if (this.audioCtx) {
@@ -68,6 +93,10 @@ export const soundEngine = {
       this.skidGain = createNoiseChannel('bandpass', 1800, 3);
       this.rainGain = createNoiseChannel('lowpass', 1200, 0.5);
       this.windGain = createNoiseChannel('highpass', 900, 0.5);
+
+      this.musicGain = audio.createGain();
+      this.musicGain.gain.value = 0;
+      this.musicGain.connect(this.masterGain);
     } catch (err) {
       this.audioCtx = null;
     }
@@ -129,6 +158,135 @@ export const soundEngine = {
       now,
       0.1
     );
+
+    const musicPlaying = isRunning && this.musicEnabled && race.countdown <= 0;
+    if (this.musicGain) {
+      this.musicGain.gain.setTargetAtTime(musicPlaying ? (race.pitStopTimer > 0 ? 0.18 : 0.32) : 0, now, 0.08);
+    }
+    if (musicPlaying) {
+      const stepDur = 0.086;
+      if (!this.nextNoteTime || this.nextNoteTime < now - 0.25) {
+        this.nextNoteTime = now + 0.04;
+      }
+      while (this.nextNoteTime < now + 0.18) {
+        this.scheduleMusicStep(this.musicStep, this.nextNoteTime, stepDur);
+        this.nextNoteTime += stepDur;
+        this.musicStep = (this.musicStep + 1) % 64;
+      }
+    } else {
+      this.nextNoteTime = 0;
+    }
+  },
+
+  scheduleMusicStep(step, time, stepDur) {
+    const audio = this.audioCtx;
+    if (!audio || !this.musicGain) return;
+
+    const bar = (step / 16) | 0;
+    const s = step % 16;
+
+    // Bajo sintético — más prominente con dos capas (octava + quinta)
+    if (MUSIC_BASS_STEPS.has(s)) {
+      const root = MUSIC_ROOTS[bar] + (MUSIC_BASS_OCTAVE.has(s) ? 12 : 0);
+      for (const [interval, vol] of [[0, 0.32], [12, 0.14]]) {
+        const osc = audio.createOscillator();
+        const filter = audio.createBiquadFilter();
+        const gain = audio.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(midiToHz(root + interval), time);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(800, time);
+        filter.frequency.exponentialRampToValueAtTime(300, time + stepDur * 0.9);
+        gain.gain.setValueAtTime(0.001, time);
+        gain.gain.linearRampToValueAtTime(vol, time + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.001, time + stepDur * 0.88);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.musicGain);
+        osc.start(time);
+        osc.stop(time + stepDur);
+      }
+    }
+
+    // Melodía principal — oscilador de onda cuadrada con vibrato leve
+    const leadNote = MUSIC_LEAD[step];
+    if (leadNote) {
+      const osc = audio.createOscillator();
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+      const dur = stepDur * (s % 2 === 0 ? 1.6 : 0.9);
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(midiToHz(leadNote), time);
+      // Vibrato sutil al final de notas largas
+      if (s % 2 === 0) {
+        osc.frequency.setValueAtTime(midiToHz(leadNote), time + dur * 0.6);
+        osc.frequency.linearRampToValueAtTime(midiToHz(leadNote) * 1.012, time + dur * 0.75);
+        osc.frequency.linearRampToValueAtTime(midiToHz(leadNote) * 0.988, time + dur * 0.9);
+        osc.frequency.linearRampToValueAtTime(midiToHz(leadNote), time + dur);
+      }
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2400, time);
+      filter.frequency.exponentialRampToValueAtTime(1200, time + dur);
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(0.18, time + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.musicGain);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    // Segunda voz (armonía en terceras, solo frases C y D)
+    const harmonyNote = MUSIC_HARMONY[step];
+    if (harmonyNote) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      const dur = stepDur * (s % 2 === 0 ? 1.6 : 0.9);
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(midiToHz(harmonyNote), time);
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(0.09, time + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      osc.connect(gain);
+      gain.connect(this.musicGain);
+      osc.start(time);
+      osc.stop(time + dur + 0.02);
+    }
+
+    // Bombo en negras — más punch
+    if (s % 4 === 0) {
+      const kick = audio.createOscillator();
+      const gain = audio.createGain();
+      kick.type = 'sine';
+      kick.frequency.setValueAtTime(160, time);
+      kick.frequency.exponentialRampToValueAtTime(38, time + 0.08);
+      gain.gain.setValueAtTime(0.42, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.09);
+      kick.connect(gain);
+      gain.connect(this.musicGain);
+      kick.start(time);
+      kick.stop(time + 0.1);
+    }
+
+    // Caja y hi-hat
+    if (this.noiseBuffer && (s === 4 || s === 12 || s % 2 === 1)) {
+      const src = audio.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const filter = audio.createBiquadFilter();
+      const gain = audio.createGain();
+      const isSnare = s === 4 || s === 12;
+      filter.type = isSnare ? 'bandpass' : 'highpass';
+      filter.frequency.setValueAtTime(isSnare ? 2200 : 7000, time);
+      const dur = isSnare ? 0.08 : 0.025;
+      gain.gain.setValueAtTime(isSnare ? 0.22 : 0.06, time);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.musicGain);
+      src.start(time);
+      src.stop(time + dur + 0.01);
+    }
   },
 
   beep(freq, duration, waveType = 'square', volume = 0.15, endFreq = null) {
@@ -212,6 +370,15 @@ export const soundEngine = {
   fin() {
     [523, 659, 784, 1047].forEach((freq, idx) =>
       setTimeout(() => this.beep(freq, 0.25, 'triangle', 0.22), idx * 140)
+    );
+  },
+  champion() {
+    const notes = [
+      [523, 0, 0.14], [659, 120, 0.14], [784, 240, 0.14],
+      [1047, 380, 0.32], [784, 560, 0.14], [1047, 700, 0.5]
+    ];
+    notes.forEach(([freq, delay, dur]) =>
+      setTimeout(() => this.beep(freq, dur, 'triangle', 0.24), delay)
     );
   },
   warn() {

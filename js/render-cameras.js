@@ -213,7 +213,6 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
   const curSegFloat = race.pos / SEGMENT_LENGTH;
   const roadHalfWidth = 10 * gameState.mapMetersPerSeg;
   const totalProgress = (race.lap - 1) * trackLength + race.pos;
-  const travelDir = Math.cos(race.headingOffset) >= 0 ? 1 : -1;
 
   const carWorld = sampleTrackAt(curSegFloat, race.playerX);
   const carHeading = carWorld[2] + race.headingOffset;
@@ -262,11 +261,72 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
   }
   ctx.putImageData(gameState.freeViewBuffer.im, 0, HORIZON_Y);
 
+  const NEAR_Z = 0.7;
+  const toCamSpace = (wx, wy, wz) => {
+    const dx = wx - camX;
+    const dy = wy - camY;
+    return [dx * rightX + dy * rightY, effectiveCamHeight - wz, dx * fwdX + dy * fwdY];
+  };
+  const clipPolyNear = pts => {
+    const out = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      const aIn = a[2] >= NEAR_Z;
+      const bIn = b[2] >= NEAR_Z;
+      if (aIn && bIn) {
+        out.push(b);
+      } else if (aIn && !bIn) {
+        const t = (NEAR_Z - a[2]) / (b[2] - a[2]);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR_Z]);
+      } else if (!aIn && bIn) {
+        const t = (NEAR_Z - a[2]) / (b[2] - a[2]);
+        out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR_Z]);
+        out.push(b);
+      }
+    }
+    return out;
+  };
+  const drawQuad3D = (w0, w1, w2, w3, color) => {
+    const clipped = clipPolyNear([
+      toCamSpace(w0[0], w0[1], w0[2]),
+      toCamSpace(w1[0], w1[1], w1[2]),
+      toCamSpace(w2[0], w2[1], w2[2]),
+      toCamSpace(w3[0], w3[1], w3[2])
+    ]);
+    if (clipped.length < 3) return;
+    drawPolygon(
+      clipped.map(([rx, ry, rz]) => [
+        CANVAS_WIDTH / 2 + (focalLength * rx) / rz,
+        HORIZON_Y + (focalLength * ry) / rz
+      ]),
+      color
+    );
+  };
+  const drawLine3D = (wA, wB, lineWidth, color) => {
+    let a = toCamSpace(wA[0], wA[1], wA[2]);
+    let b = toCamSpace(wB[0], wB[1], wB[2]);
+    if (a[2] < NEAR_Z && b[2] < NEAR_Z) return;
+    if (a[2] < NEAR_Z) {
+      const t = (NEAR_Z - a[2]) / (b[2] - a[2]);
+      a = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR_Z];
+    } else if (b[2] < NEAR_Z) {
+      const t = (NEAR_Z - a[2]) / (b[2] - a[2]);
+      b = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, NEAR_Z];
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    ctx.moveTo(CANVAS_WIDTH / 2 + (focalLength * a[0]) / a[2], HORIZON_Y + (focalLength * a[1]) / a[2]);
+    ctx.lineTo(CANVAS_WIDTH / 2 + (focalLength * b[0]) / b[2], HORIZON_Y + (focalLength * b[1]) / b[2]);
+    ctx.stroke();
+  };
+
   const project3D = (wx, wy, wz) => {
     const dx = wx - camX;
     const dy = wy - camY;
     const depthZ = dx * fwdX + dy * fwdY;
-    if (depthZ < 0.7) return null;
+    if (depthZ < NEAR_Z) return null;
     return {
       sx: CANVAS_WIDTH / 2 + (focalLength * (dx * rightX + dy * rightY)) / depthZ,
       sy: HORIZON_Y + (focalLength * (effectiveCamHeight - wz)) / depthZ,
@@ -275,213 +335,303 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
     };
   };
 
-  // Renderizado 3D del puente (tanto cruce como viaducto costero)
-  if (track.bridgeHeight) {
-    const bridgeSegs = [];
-    const scanStart = Math.floor(curSegFloat) - 60;
-    const scanEnd = Math.floor(curSegFloat) + 280;
+  const renderables = [];
+  const maxBridgeDist = 92;
 
-    for (let i = scanStart; i <= scanEnd; i++) {
-      const idx1 = ((i % totalSegments) + totalSegments) % totalSegments;
-      const idx2 = (((i + 1) % totalSegments) + totalSegments) % totalSegments;
-      const info1 = getBridgeSegmentInfo(idx1, track);
-      if (!info1.isOpenSpan && !info1.isRamp) continue;
+  // Renderizado 3D del puente (tanto cruce en 8 como viaducto costero) en toda su extensión visible
+  if (track.bridgeHeight && trackGeometry.bridgeSegments.length) {
+    const bridgeSegs = [];
+    const shadowOffX = roadHalfWidth * 0.45;
+    const shadowOffY = roadHalfWidth * 0.35;
+
+    for (const idx1 of trackGeometry.bridgeSegments) {
+      const idx2 = (idx1 + 1) % totalSegments;
+      const p1 = sampleTrackAt(idx1, 0);
+      const p2 = sampleTrackAt(idx2, 0);
+      const midX = (p1[0] + p2[0]) * 0.5 - camX;
+      const midY = (p1[1] + p2[1]) * 0.5 - camY;
+      const depthZ = midX * fwdX + midY * fwdY;
+      if (depthZ < -2 || depthZ > maxBridgeDist) continue;
+      const latDist = Math.abs(midX * rightX + midY * rightY);
+      if (latDist > Math.max(12, depthZ * 1.35)) continue;
 
       const h1 = trackGeometry.elevations[idx1] || 0;
       const h2 = trackGeometry.elevations[idx2] || 0;
-      if (h1 <= 20 && h2 <= 20) continue;
+      const info1 = getBridgeSegmentInfo(idx1, track);
+      bridgeSegs.push({ idx1, idx2, z: depthZ, h1, h2, info: info1 });
 
-      const pos1 = sampleTrackAt(i, 0);
-      const pos2 = sampleTrackAt(i + 1, 0);
-      const deck1 = project3D(pos1[0], pos1[1], h1 * heightScale);
-      const deck2 = project3D(pos2[0], pos2[1], h2 * heightScale);
-      const ground1 = project3D(pos1[0], pos1[1], 0);
-      const ground2 = project3D(pos2[0], pos2[1], 0);
-
-      if (deck1 && deck2 && ground1 && ground2) {
-        bridgeSegs.push({
-          idx1,
-          deck1,
-          deck2,
-          ground1,
-          ground2,
-          z: (deck1.zc + deck2.zc) * 0.5,
-          h1,
-          info: info1
-        });
+      // Sombra del puente proyectada sobre el suelo / vía inferior (antes de autos y tablero)
+      if (h1 > 80) {
+        const s1L = sampleTrackAt(idx1, -1.22);
+        const s1R = sampleTrackAt(idx1, 1.22);
+        const s2L = sampleTrackAt(idx2, -1.22);
+        const s2R = sampleTrackAt(idx2, 1.22);
+        drawQuad3D(
+          [s1L[0] + shadowOffX, s1L[1] + shadowOffY, 0],
+          [s2L[0] + shadowOffX, s2L[1] + shadowOffY, 0],
+          [s2R[0] + shadowOffX, s2R[1] + shadowOffY, 0],
+          [s1R[0] + shadowOffX, s1R[1] + shadowOffY, 0],
+          'rgba(0,0,0,0.32)'
+        );
       }
     }
 
-    bridgeSegs.sort((a, b) => b.z - a.z);
     const brokenRails = race.brokenRails || {};
+    const deckThick = roadHalfWidth * 0.32;
+    const railHeight = roadHalfWidth * 0.34;
 
     for (const seg of bridgeSegs) {
-      const { idx1, deck1, deck2, ground1, ground2, z, h1, info } = seg;
-      const isAlt = Math.floor(idx1 / 3) % 2;
-      const fadeAlpha = z > 600 ? Math.max(0, 1 - (z - 600) / 300) : 1;
+      const { idx1, idx2, z, h1, h2, info } = seg;
+      const fadeAlpha = z > 65 ? Math.max(0, 1 - (z - 65) / 27) : 1;
       if (fadeAlpha <= 0.02) continue;
 
-      ctx.save();
+      renderables.push({
+        z: z + 0.5,
+        draw: () => {
+          const isAlt = Math.floor(idx1 / 3) % 2;
+          const wz1 = h1 * heightScale;
+          const wz2 = h2 * heightScale;
+          const wz1Bot = Math.max(0, wz1 - deckThick);
+          const wz2Bot = Math.max(0, wz2 - deckThick);
 
-      // Sombra bajo el puente: semitransparente siempre
-      drawQuad(
-        ground1.sx + ground1.w * 0.4, ground1.sy, ground1.w * 1.2,
-        ground2.sx + ground2.w * 0.4, ground2.sy, ground2.w * 1.2,
-        'rgba(0,0,0,0.34)'
-      );
+          const deck1L = sampleTrackAt(idx1, -1.18);
+          const deck1R = sampleTrackAt(idx1, 1.18);
+          const deck2L = sampleTrackAt(idx2, -1.18);
+          const deck2R = sampleTrackAt(idx2, 1.18);
 
-      if (!info.isOpenSpan) {
-        drawPolygon([
-          [deck1.sx - deck1.w * 1.15, deck1.sy],
-          [deck2.sx - deck2.w * 1.15, deck2.sy],
-          [deck2.sx - deck2.w * 1.62, ground2.sy],
-          [deck1.sx - deck1.w * 1.62, ground1.sy]
-        ], isAlt ? '#6a707c' : '#585e6a');
-        drawPolygon([
-          [deck1.sx + deck1.w * 1.15, deck1.sy],
-          [deck2.sx + deck2.w * 1.15, deck2.sy],
-          [deck2.sx + deck2.w * 1.62, ground2.sy],
-          [deck1.sx + deck1.w * 1.62, ground1.sy]
-        ], isAlt ? '#4c525c' : '#3e434d');
-        drawPolygon([
-          [deck1.sx - deck1.w * 1.15, deck1.sy],
-          [deck1.sx + deck1.w * 1.15, deck1.sy],
-          [deck1.sx + deck1.w * 1.15, ground1.sy],
-          [deck1.sx - deck1.w * 1.15, ground1.sy]
-        ], '#383d46');
-      } else if (h1 > 220) {
-        // Fondo sólido que tapa el horizonte entre el tablero y el suelo
-        drawPolygon([
-          [deck1.sx - deck1.w * 1.18, deck1.sy],
-          [deck2.sx - deck2.w * 1.18, deck2.sy],
-          [deck2.sx + deck2.w * 1.18, deck2.sy],
-          [deck1.sx + deck1.w * 1.18, deck1.sy],
-          [deck1.sx + deck1.w * 1.18, ground1.sy],
-          [deck2.sx + deck2.w * 1.18, ground2.sy],
-          [deck2.sx - deck2.w * 1.18, ground2.sy],
-          [deck1.sx - deck1.w * 1.18, ground1.sy]
-        ], '#3a3e48');
+          const curb1L = sampleTrackAt(idx1, -1.15);
+          const curb1R = sampleTrackAt(idx1, 1.15);
+          const curb2L = sampleTrackAt(idx2, -1.15);
+          const curb2R = sampleTrackAt(idx2, 1.15);
 
-        // Pilares cada 18 segmentos encima del fondo
-        if (idx1 % 18 === 0) {
-          for (const sideDir of [-0.95, 0.95]) {
-            const pillarW = Math.max(2.5, deck1.w * 0.16);
-            const pillarH = Math.max(0, ground1.sy - deck1.sy);
-            ctx.fillStyle = '#525660';
-            ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW / 2, deck1.sy, pillarW, pillarH);
-            ctx.fillStyle = '#707684';
-            ctx.fillRect(deck1.sx + sideDir * deck1.w - pillarW * 0.75, ground1.sy - Math.max(2, pillarW * 0.45), pillarW * 1.5, Math.max(2, pillarW * 0.45));
+          const road1L = sampleTrackAt(idx1, -1);
+          const road1R = sampleTrackAt(idx1, 1);
+          const road2L = sampleTrackAt(idx2, -1);
+          const road2R = sampleTrackAt(idx2, 1);
+
+          ctx.save();
+          if (fadeAlpha < 1) ctx.globalAlpha = fadeAlpha;
+
+          if (!info.isOpenSpan) {
+            const base1L = sampleTrackAt(idx1, -1.62);
+            const base1R = sampleTrackAt(idx1, 1.62);
+            const base2L = sampleTrackAt(idx2, -1.62);
+            const base2R = sampleTrackAt(idx2, 1.62);
+            drawQuad3D([deck1L[0], deck1L[1], wz1], [deck2L[0], deck2L[1], wz2], [base2L[0], base2L[1], 0], [base1L[0], base1L[1], 0], isAlt ? '#6a707c' : '#585e6a');
+            drawQuad3D([deck1R[0], deck1R[1], wz1], [deck2R[0], deck2R[1], wz2], [base2R[0], base2R[1], 0], [base1R[0], base1R[1], 0], isAlt ? '#4c525c' : '#3e434d');
+          } else if (h1 > 220) {
+            // Pilares fuera de la zona de cruce inferior para no bloquear el camino de abajo
+            const allowPillar = !gameState.bridgeCrossover || info.distFromCenter > 15;
+            if (allowPillar && idx1 % 16 === 0) {
+              for (const sideDir of [-0.95, 0.95]) {
+                const pPos = sampleTrackAt(idx1, sideDir);
+                const topP = project3D(pPos[0], pPos[1], wz1Bot);
+                const botP = project3D(pPos[0], pPos[1], 0);
+                if (topP && botP) {
+                  const pillarW = Math.max(2.5, topP.w * 0.16);
+                  const pillarH = Math.max(0, botP.sy - topP.sy);
+                  ctx.fillStyle = '#525660';
+                  ctx.fillRect(topP.sx - pillarW / 2, topP.sy, pillarW, pillarH);
+                  ctx.fillStyle = '#707684';
+                  ctx.fillRect(botP.sx - pillarW * 0.75, botP.sy - Math.max(2, pillarW * 0.45), pillarW * 1.5, Math.max(2, pillarW * 0.45));
+                }
+              }
+            }
           }
+
+          const drawDeckSurface = () => {
+            drawQuad3D([deck1L[0], deck1L[1], wz1], [deck2L[0], deck2L[1], wz2], [deck2R[0], deck2R[1], wz2], [deck1R[0], deck1R[1], wz1], '#343842');
+            drawQuad3D([curb1L[0], curb1L[1], wz1 + 0.004], [curb2L[0], curb2L[1], wz2 + 0.004], [curb2R[0], curb2R[1], wz2 + 0.004], [curb1R[0], curb1R[1], wz1 + 0.004], isAlt ? curbColors[0] : curbColors[1]);
+            drawQuad3D([road1L[0], road1L[1], wz1 + 0.008], [road2L[0], road2L[1], wz2 + 0.008], [road2R[0], road2R[1], wz2 + 0.008], [road1R[0], road1R[1], wz1 + 0.008], roadColors[isAlt ? 0 : 1]);
+            if (isAlt) {
+              const line1L = sampleTrackAt(idx1, -0.03);
+              const line1R = sampleTrackAt(idx1, 0.03);
+              const line2L = sampleTrackAt(idx2, -0.03);
+              const line2R = sampleTrackAt(idx2, 0.03);
+              drawQuad3D([line1L[0], line1L[1], wz1 + 0.012], [line2L[0], line2L[1], wz2 + 0.012], [line2R[0], line2R[1], wz2 + 0.012], [line1R[0], line1R[1], wz1 + 0.012], 'rgba(235,235,235,0.75)');
+            }
+          };
+
+          const drawUndersideAndSides = () => {
+            drawQuad3D([deck1L[0], deck1L[1], wz1Bot], [deck2L[0], deck2L[1], wz2Bot], [deck2R[0], deck2R[1], wz2Bot], [deck1R[0], deck1R[1], wz1Bot], '#292d36');
+            drawQuad3D([deck1L[0], deck1L[1], wz1], [deck2L[0], deck2L[1], wz2], [deck2L[0], deck2L[1], wz2Bot], [deck1L[0], deck1L[1], wz1Bot], '#4b515e');
+            drawQuad3D([deck1R[0], deck1R[1], wz1], [deck2R[0], deck2R[1], wz2], [deck2R[0], deck2R[1], wz2Bot], [deck1R[0], deck1R[1], wz1Bot], '#303540');
+            drawQuad3D([deck1L[0], deck1L[1], wz1Bot], [deck2L[0], deck2L[1], wz2Bot], [deck2L[0], deck2L[1], wz2Bot + deckThick * 0.22], [deck1L[0], deck1L[1], wz1Bot + deckThick * 0.22], '#9ca4b4');
+            drawQuad3D([deck1R[0], deck1R[1], wz1Bot], [deck2R[0], deck2R[1], wz2Bot], [deck2R[0], deck2R[1], wz2Bot + deckThick * 0.22], [deck1R[0], deck1R[1], wz1Bot + deckThick * 0.22], '#7f8796');
+          };
+
+          // Si la cámara está por debajo del tablero, el fondo inferior tapa el asfalto superior
+          if (effectiveCamHeight < (wz1 + wz2) * 0.5) {
+            drawDeckSurface();
+            drawUndersideAndSides();
+          } else {
+            drawUndersideAndSides();
+            drawDeckSurface();
+          }
+
+          if (h1 > 100) {
+            const wallCol = isAlt ? '#5f6775' : '#4e5563';
+            const railCol = isAlt ? '#e8a200' : '#f4f4f6';
+            const wallHeight = railHeight * 0.52;
+            const dmg = info.isOpenSpan ? (brokenRails[idx1] || {}) : {};
+
+            if (!dmg.left) {
+              const r1L = sampleTrackAt(idx1, -1.16);
+              const r2L = sampleTrackAt(idx2, -1.16);
+              // Muro sólido inferior + baranda superior + postes verticales
+              drawQuad3D([r1L[0], r1L[1], wz1], [r2L[0], r2L[1], wz2], [r2L[0], r2L[1], wz2 + wallHeight], [r1L[0], r1L[1], wz1 + wallHeight], wallCol);
+              drawQuad3D([r1L[0], r1L[1], wz1 + railHeight * 0.78], [r2L[0], r2L[1], wz2 + railHeight * 0.78], [r2L[0], r2L[1], wz2 + railHeight], [r1L[0], r1L[1], wz1 + railHeight], railCol);
+              if (idx1 % 3 === 0) {
+                const postNext = sampleTrackAt(idx1 + 0.35, -1.16);
+                drawQuad3D([r1L[0], r1L[1], wz1], [postNext[0], postNext[1], wz1], [postNext[0], postNext[1], wz1 + railHeight], [r1L[0], r1L[1], wz1 + railHeight], '#9aa2b2');
+              }
+            }
+            if (!dmg.right) {
+              const r1R = sampleTrackAt(idx1, 1.16);
+              const r2R = sampleTrackAt(idx2, 1.16);
+              drawQuad3D([r1R[0], r1R[1], wz1], [r2R[0], r2R[1], wz2], [r2R[0], r2R[1], wz2 + wallHeight], [r1R[0], r1R[1], wz1 + wallHeight], wallCol);
+              drawQuad3D([r1R[0], r1R[1], wz1 + railHeight * 0.78], [r2R[0], r2R[1], wz2 + railHeight * 0.78], [r2R[0], r2R[1], wz2 + railHeight], [r1R[0], r1R[1], wz1 + railHeight], railCol);
+              if (idx1 % 3 === 0) {
+                const postNext = sampleTrackAt(idx1 + 0.35, 1.16);
+                drawQuad3D([r1R[0], r1R[1], wz1], [postNext[0], postNext[1], wz1], [postNext[0], postNext[1], wz1 + railHeight], [r1R[0], r1R[1], wz1 + railHeight], '#808898');
+              }
+            }
+          }
+
+          if (info.isCenterTower || info.isPortalTower) {
+            const isMain = info.isCenterTower;
+            const towerH = roadHalfWidth * (isMain ? 3.1 : 1.9);
+            const tL = sampleTrackAt(idx1, -1.24);
+            const tR = sampleTrackAt(idx1, 1.24);
+            const tL2 = sampleTrackAt(idx1 + 1.4, -1.24);
+            const tR2 = sampleTrackAt(idx1 + 1.4, 1.24);
+            const pL = project3D(tL[0], tL[1], wz1);
+            const pR = project3D(tR[0], tR[1], wz1);
+            const towerCol = isMain ? '#d44028' : curbColors[0];
+            const towerSideCol = shadeHex(towerCol, 0.76);
+
+            // Columnas 3D con clipping real para que la viga superior nunca quede flotando
+            const tLIn = sampleTrackAt(idx1, -1.13);
+            const tLOut = sampleTrackAt(idx1, -1.35);
+            const tRIn = sampleTrackAt(idx1, 1.13);
+            const tROut = sampleTrackAt(idx1, 1.35);
+            const tL2In = sampleTrackAt(idx1 + 1.4, -1.13);
+            const tL2Out = sampleTrackAt(idx1 + 1.4, -1.35);
+            const tR2In = sampleTrackAt(idx1 + 1.4, 1.13);
+            const tR2Out = sampleTrackAt(idx1 + 1.4, 1.35);
+
+            drawQuad3D([tLIn[0], tLIn[1], wz1], [tLOut[0], tLOut[1], wz1], [tLOut[0], tLOut[1], wz1 + towerH], [tLIn[0], tLIn[1], wz1 + towerH], towerCol);
+            drawQuad3D([tLIn[0], tLIn[1], wz1], [tL2In[0], tL2In[1], wz2], [tL2In[0], tL2In[1], wz2 + towerH], [tLIn[0], tLIn[1], wz1 + towerH], towerSideCol);
+            drawQuad3D([tLOut[0], tLOut[1], wz1], [tL2Out[0], tL2Out[1], wz2], [tL2Out[0], tL2Out[1], wz2 + towerH], [tLOut[0], tLOut[1], wz1 + towerH], towerSideCol);
+
+            drawQuad3D([tRIn[0], tRIn[1], wz1], [tROut[0], tROut[1], wz1], [tROut[0], tROut[1], wz1 + towerH], [tRIn[0], tRIn[1], wz1 + towerH], towerCol);
+            drawQuad3D([tRIn[0], tRIn[1], wz1], [tR2In[0], tR2In[1], wz2], [tR2In[0], tR2In[1], wz2 + towerH], [tRIn[0], tRIn[1], wz1 + towerH], towerSideCol);
+            drawQuad3D([tROut[0], tROut[1], wz1], [tR2Out[0], tR2Out[1], wz2], [tR2Out[0], tR2Out[1], wz2 + towerH], [tROut[0], tROut[1], wz1 + towerH], towerSideCol);
+
+            drawQuad3D(
+              [tLOut[0], tLOut[1], wz1 + towerH * 0.84],
+              [tROut[0], tROut[1], wz1 + towerH * 0.84],
+              [tROut[0], tROut[1], wz1 + towerH * 0.96],
+              [tLOut[0], tLOut[1], wz1 + towerH * 0.96],
+              '#f2f4f8'
+            );
+            drawQuad3D(
+              [tL2Out[0], tL2Out[1], wz2 + towerH * 0.84],
+              [tR2Out[0], tR2Out[1], wz2 + towerH * 0.84],
+              [tR2Out[0], tR2Out[1], wz2 + towerH * 0.96],
+              [tL2Out[0], tL2Out[1], wz2 + towerH * 0.96],
+              '#dce1ea'
+            );
+
+            if (isMain) {
+              const cableW = Math.max(1, ((pL?.w || pR?.w || 10) * 0.03));
+              for (const offset of [-55, -35, -18, 18, 35, 55]) {
+                const anchorSeg = (((idx1 + offset) % totalSegments) + totalSegments) % totalSegments;
+                const anchorElev = (trackGeometry.elevations[anchorSeg] || 0) * heightScale;
+                const aL = sampleTrackAt(anchorSeg, -1.16);
+                const aR = sampleTrackAt(anchorSeg, 1.16);
+                drawLine3D([tL[0], tL[1], wz1 + towerH * 0.9], [aL[0], aL[1], anchorElev + railHeight], cableW, 'rgba(235, 242, 255, 0.85)');
+                drawLine3D([tR[0], tR[1], wz1 + towerH * 0.9], [aR[0], aR[1], anchorElev + railHeight], cableW, 'rgba(235, 242, 255, 0.85)');
+              }
+            }
+          }
+          ctx.restore();
         }
-      }
-
-      const thick1 = Math.max(3, deck1.w * 0.28);
-      const thick2 = Math.max(3, deck2.w * 0.28);
-      drawPolygon([
-        [deck1.sx - deck1.w * 1.18, deck1.sy],
-        [deck2.sx - deck2.w * 1.18, deck2.sy],
-        [deck2.sx + deck2.w * 1.18, deck2.sy],
-        [deck1.sx + deck1.w * 1.18, deck1.sy]
-      ], '#343842');
-      drawPolygon([
-        [deck1.sx - deck1.w * 1.18, deck1.sy],
-        [deck2.sx - deck2.w * 1.18, deck2.sy],
-        [deck2.sx - deck2.w * 1.18, deck2.sy + thick2],
-        [deck1.sx - deck1.w * 1.18, deck1.sy + thick1]
-      ], '#464c58');
-      drawPolygon([
-        [deck1.sx + deck1.w * 1.18, deck1.sy],
-        [deck2.sx + deck2.w * 1.18, deck2.sy],
-        [deck2.sx + deck2.w * 1.18, deck2.sy + thick2],
-        [deck1.sx + deck1.w * 1.18, deck1.sy + thick1]
-      ], '#2b2f38');
-      drawPolygon([
-        [deck1.sx - deck1.w * 1.18, deck1.sy + thick1 * 0.45],
-        [deck2.sx - deck2.w * 1.18, deck2.sy + thick2 * 0.45],
-        [deck2.sx + deck2.w * 1.18, deck2.sy + thick2],
-        [deck1.sx + deck1.w * 1.18, deck1.sy + thick1]
-      ], '#343842');
-
-      drawQuad(deck1.sx, deck1.sy, deck1.w * 1.15, deck2.sx, deck2.sy, deck2.w * 1.15, isAlt ? curbColors[0] : curbColors[1]);
-      drawQuad(deck1.sx, deck1.sy, deck1.w, deck2.sx, deck2.sy, deck2.w, roadColors[isAlt ? 0 : 1]);
-      if (isAlt) {
-        drawQuad(deck1.sx, deck1.sy, deck1.w * 0.03, deck2.sx, deck2.sy, deck2.w * 0.03, 'rgba(235,235,235,0.75)');
-      }
-
-      if (h1 > 100) {
-        const railH1 = deck1.w * 0.34;
-        const railH2 = deck2.w * 0.34;
-        const railCol = isAlt ? '#e8a200' : '#f4f4f6';
-        const dmg = info.isOpenSpan ? (brokenRails[idx1] || {}) : {};
-        if (!dmg.left) drawQuad(deck1.sx - deck1.w * 1.16, deck1.sy - railH1, deck1.w * 0.035, deck2.sx - deck2.w * 1.16, deck2.sy - railH2, deck2.w * 0.035, railCol);
-        if (!dmg.right) drawQuad(deck1.sx + deck1.w * 1.16, deck1.sy - railH1, deck1.w * 0.035, deck2.sx + deck2.w * 1.16, deck2.sy - railH2, deck2.w * 0.035, railCol);
-      }
-
-      if (info.isCenterTower || info.isPortalTower) {
-        const isMain = info.isCenterTower;
-        drawBridgeSuspensionTower(
-          deck1.sx - deck1.w * 1.24,
-          deck1.sx + deck1.w * 1.24,
-          deck1.sy,
-          deck1.w * (isMain ? 2.8 : 1.7),
-          Math.max(2.5, deck1.w * (isMain ? 0.16 : 0.12)),
-          isMain,
-          curbColors[0]
-        );
-      }
-      ctx.restore();
+      });
     }
   }
 
-  // Túnel iluminado 3D
+  // Túnel iluminado 3D con paredes verticales sólidas del piso al techo
   if (track.tunnelRange) {
     const [tStart, tEnd] = track.tunnelRange;
     const tunnelSegs = [];
     const scanStart = Math.floor(curSegFloat) - 40;
     const scanEnd = Math.floor(curSegFloat) + 220;
+    const tunnelH = roadHalfWidth * 1.45;
 
     for (let i = scanStart; i <= scanEnd; i++) {
       const segIdx = ((i % totalSegments) + totalSegments) % totalSegments;
       if (segIdx < tStart || segIdx >= tEnd) continue;
       const p1 = sampleTrackAt(i, 0);
       const p2 = sampleTrackAt(i + 1, 0);
-      const proj1 = project3D(p1[0], p1[1], getInterpolatedElevation(i, heightScale));
-      const proj2 = project3D(p2[0], p2[1], getInterpolatedElevation(i + 1, heightScale));
-      if (proj1 && proj2) {
-        tunnelSegs.push({
-          segIdx,
-          proj1,
-          proj2,
-          z: (proj1.zc + proj2.zc) * 0.5,
-          isPortal: segIdx === tStart || segIdx === tEnd - 1
-        });
-      }
+      const midX = (p1[0] + p2[0]) * 0.5 - camX;
+      const midY = (p1[1] + p2[1]) * 0.5 - camY;
+      const depthZ = midX * fwdX + midY * fwdY;
+      if (depthZ < -2 || depthZ > 90) continue;
+      tunnelSegs.push({
+        i,
+        segIdx,
+        z: depthZ,
+        isPortal: segIdx === tStart || segIdx === tEnd - 1
+      });
     }
 
     tunnelSegs.sort((a, b) => b.z - a.z);
     for (const seg of tunnelSegs) {
-      const { segIdx, proj1, proj2, isPortal } = seg;
+      const { i, segIdx, isPortal } = seg;
       const isAlt = Math.floor(segIdx / 3) % 2;
-      const h1 = proj1.w * 1.45;
-      const h2 = proj2.w * 1.45;
-      const wallCol = isPortal ? '#8d96a6' : (isAlt ? '#222630' : '#2b303c');
+      const wz1 = getInterpolatedElevation(i, heightScale);
+      const wz2 = getInterpolatedElevation(i + 1, heightScale);
+      const wallCol = isPortal ? '#8d96a6' : (isAlt ? '#242934' : '#2e3442');
+      const outerWallCol = isPortal ? '#747d8c' : '#1b1f28';
       const roofCol = isPortal ? '#747d8c' : (isAlt ? '#151820' : '#1b1f29');
 
-      drawQuad(proj1.sx - proj1.w * 1.25, proj1.sy, proj1.w * 0.14, proj2.sx - proj2.w * 1.25, proj2.sy, proj2.w * 0.14, wallCol);
-      drawQuad(proj1.sx - proj1.w * 1.25, proj1.sy - h1, proj1.w * 0.14, proj2.sx - proj2.w * 1.25, proj2.sy - h2, proj2.w * 0.14, wallCol);
-      drawQuad(proj1.sx + proj1.w * 1.25, proj1.sy, proj1.w * 0.14, proj2.sx + proj2.w * 1.25, proj2.sy, proj2.w * 0.14, wallCol);
-      drawQuad(proj1.sx + proj1.w * 1.25, proj1.sy - h1, proj1.w * 0.14, proj2.sx + proj2.w * 1.25, proj2.sy - h2, proj2.w * 0.14, wallCol);
-      drawQuad(proj1.sx, proj1.sy - h1, proj1.w * 1.38, proj2.sx, proj2.sy - h2, proj2.w * 1.38, roofCol);
+      const w1L = sampleTrackAt(i, -1.16);
+      const w2L = sampleTrackAt(i + 1, -1.16);
+      const w1R = sampleTrackAt(i, 1.16);
+      const w2R = sampleTrackAt(i + 1, 1.16);
+      const o1L = sampleTrackAt(i, -1.42);
+      const o2L = sampleTrackAt(i + 1, -1.42);
+      const o1R = sampleTrackAt(i, 1.42);
+      const o2R = sampleTrackAt(i + 1, 1.42);
+
+      // Paredes laterales sólidas desde el suelo hasta el techo
+      drawQuad3D([o1L[0], o1L[1], wz1], [o2L[0], o2L[1], wz2], [o2L[0], o2L[1], wz2 + tunnelH], [o1L[0], o1L[1], wz1 + tunnelH], outerWallCol);
+      drawQuad3D([w1L[0], w1L[1], wz1], [w2L[0], w2L[1], wz2], [w2L[0], w2L[1], wz2 + tunnelH], [w1L[0], w1L[1], wz1 + tunnelH], wallCol);
+      drawQuad3D([o1R[0], o1R[1], wz1], [o2R[0], o2R[1], wz2], [o2R[0], o2R[1], wz2 + tunnelH], [o1R[0], o1R[1], wz1 + tunnelH], outerWallCol);
+      drawQuad3D([w1R[0], w1R[1], wz1], [w2R[0], w2R[1], wz2], [w2R[0], w2R[1], wz2 + tunnelH], [w1R[0], w1R[1], wz1 + tunnelH], wallCol);
+
+      // Columnas de refuerzo en portales y cada 6 segmentos
+      if (isPortal || segIdx % 6 === 0) {
+        const pilCol = isPortal ? '#b0b8c6' : '#3d4454';
+        drawQuad3D([o1L[0], o1L[1], wz1], [w1L[0], w1L[1], wz1], [w1L[0], w1L[1], wz1 + tunnelH], [o1L[0], o1L[1], wz1 + tunnelH], pilCol);
+        drawQuad3D([o1R[0], o1R[1], wz1], [w1R[0], w1R[1], wz1], [w1R[0], w1R[1], wz1 + tunnelH], [o1R[0], o1R[1], wz1 + tunnelH], pilCol);
+      }
+
+      // Techo completo apoyado sobre ambas paredes
+      drawQuad3D([o1L[0], o1L[1], wz1 + tunnelH], [o2L[0], o2L[1], wz2 + tunnelH], [o2R[0], o2R[1], wz2 + tunnelH], [o1R[0], o1R[1], wz1 + tunnelH], roofCol);
 
       if (segIdx % 8 === 0) {
-        drawQuad(proj1.sx, proj1.sy - h1 * 0.96, proj1.w * 0.42, proj2.sx, proj2.sy - h2 * 0.96, proj2.w * 0.42, '#9ef6ff');
-        drawQuad(proj1.sx - proj1.w * 1.18, proj1.sy - h1 * 0.45, proj1.w * 0.04, proj2.sx - proj2.w * 1.18, proj2.sy - h2 * 0.45, proj2.w * 0.04, '#ffaa00');
-        drawQuad(proj1.sx + proj1.w * 1.18, proj1.sy - h1 * 0.45, proj1.w * 0.04, proj2.sx + proj2.w * 1.18, proj2.sy - h2 * 0.45, proj2.w * 0.04, '#ffaa00');
+        const l1L = sampleTrackAt(i, -0.42);
+        const l1R = sampleTrackAt(i, 0.42);
+        const l2L = sampleTrackAt(i + 1, -0.42);
+        const l2R = sampleTrackAt(i + 1, 0.42);
+        drawQuad3D([l1L[0], l1L[1], wz1 + tunnelH * 0.96], [l2L[0], l2L[1], wz2 + tunnelH * 0.96], [l2R[0], l2R[1], wz2 + tunnelH * 0.96], [l1R[0], l1R[1], wz1 + tunnelH * 0.96], '#9ef6ff');
+        drawQuad3D([w1L[0], w1L[1], wz1 + tunnelH * 0.42], [w2L[0], w2L[1], wz2 + tunnelH * 0.42], [w2L[0], w2L[1], wz2 + tunnelH * 0.5], [w1L[0], w1L[1], wz1 + tunnelH * 0.5], '#ffaa00');
+        drawQuad3D([w1R[0], w1R[1], wz1 + tunnelH * 0.42], [w2R[0], w2R[1], wz2 + tunnelH * 0.42], [w2R[0], w2R[1], wz2 + tunnelH * 0.5], [w1R[0], w1R[1], wz1 + tunnelH * 0.5], '#ffaa00');
       }
     }
   }
-
-  const renderables = [];
 
   for (let i = Math.floor(curSegFloat) - 60; i <= Math.floor(curSegFloat) + 170; i++) {
     const props = trackGeometry.decorations[((i % totalSegments) + totalSegments) % totalSegments];
@@ -534,14 +684,11 @@ export function renderFree3DCamera(groundColors, roadColors, curbColors, track, 
   const carScaleBase = Math.min(0.45, (roadScreenWidth * 0.48) / 70.4);
 
   for (const rival of race.cars) {
-    if (rival.out || travelDir * (rival.trackPos - totalProgress) <= 0) continue;
-    let relSeg = (((rival.trackPos - totalProgress) / SEGMENT_LENGTH) % totalSegments + totalSegments) % totalSegments;
-    if (relSeg > totalSegments / 2) relSeg -= totalSegments;
-    if (Math.abs(relSeg) > 170) continue;
-    const rSeg = curSegFloat + relSeg;
+    if (rival.out) continue;
+    const rSeg = (((rival.trackPos % trackLength) + trackLength) % trackLength) / SEGMENT_LENGTH;
     const pt = sampleTrackAt(rSeg, rival.x);
     const proj = project3D(pt[0], pt[1], getInterpolatedElevation(rSeg, heightScale));
-    if (!proj) continue;
+    if (!proj || proj.zc > 85) continue;
     renderables.push({
       z: proj.zc,
       draw: () => {
@@ -729,8 +876,15 @@ export function renderSideCamera(groundColors, roadColors, curbColors, timeOfDay
 
     if ((info.isOpenSpan || info.isRamp) && h > 150) {
       const railColor = i % 2 ? '#e8a200' : '#f4f4f6';
-      drawPolygon([[sx1, yFar + o1 - 8], [sx2, yFar + o2 - 8], [sx2, yFar + o2 - 5], [sx1, yFar + o1 - 5]], railColor);
-      if (info.isCenterTower || info.isPortalTower) {
+      const wallCol = i % 2 ? '#616875' : '#4e5461';
+      // Muro sólido inferior + postes verticales + baranda superior para que no quede flotando
+      drawPolygon([[sx1, yFar + o1 - 5], [sx2, yFar + o2 - 5], [sx2, yFar + o2], [sx1, yFar + o1]], wallCol);
+      drawPolygon([[sx1, yFar + o1 - 9], [sx2, yFar + o2 - 9], [sx2, yFar + o2 - 6], [sx1, yFar + o1 - 6]], railColor);
+      if (idx % 2 === 0) {
+        ctx.fillStyle = '#9aa2b2';
+        ctx.fillRect(sx1 - 1, yFar + o1 - 9, 2, 9);
+      }
+      if (info.isCenterTower || info.isPortalTower || (info.isOpenSpan && info.distFromCenter > 20 && info.distFromCenter % 115 === 0)) {
         const isMain = info.isCenterTower;
         const towerH = isMain ? 76 : 44;
         ctx.fillStyle = isMain ? '#d44028' : curbColors[0];
@@ -936,41 +1090,6 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
     ctx.restore();
   }
 
-  // Sombra proyectada del puente sobre el suelo/mar
-  const bridgeCenterInfo = getBridgeSegmentInfo(segBase, track);
-  if (track.bridgeHeight && (gameState.bridgeCrossover || track.bridgeSpan)) {
-    const spanCenter = gameState.bridgeCrossover
-      ? gameState.bridgeCrossover.hi
-      : Math.floor((track.bridgeSpan.start + track.bridgeSpan.end) / 2);
-    const spanRadius = gameState.bridgeCrossover ? 280 : Math.floor((track.bridgeSpan.end - track.bridgeSpan.start) / 2) + 140;
-
-    const shadowPts = [];
-    for (let i = spanCenter - spanRadius; i <= spanCenter + spanRadius; i += 2) {
-      const idx = ((i % totalSegments) + totalSegments) % totalSegments;
-      const hRatio = (trackGeometry.elevations[idx] || 0) / track.bridgeHeight;
-      if (hRatio > 0.08) {
-        const q = getPt(idx);
-        shadowPts.push({ sp: toScreen(q[0], q[1]), hRatio });
-      }
-    }
-    if (shadowPts.length > 1) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      for (let j = 0; j < shadowPts.length - 1; j++) {
-        const a = shadowPts[j];
-        const b = shadowPts[j + 1];
-        ctx.strokeStyle = 'rgba(0,0,0,' + (0.38 * a.hRatio) + ')';
-        ctx.lineWidth = 2.4 * halfWidth * mapZoom;
-        ctx.beginPath();
-        ctx.moveTo(a.sp[0] + 24 * a.hRatio, a.sp[1] + 20 * a.hRatio);
-        ctx.lineTo(b.sp[0] + 24 * b.hRatio, b.sp[1] + 20 * b.hRatio);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-  }
-
   // Asfalto principal
   ctx.save();
   ctx.translate(camScreenX, camScreenY);
@@ -1007,6 +1126,188 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
   ctx.setLineDash([]);
   ctx.restore();
 
+  // Línea de meta (nivel suelo)
+  const finishRel = (((0 - segBase) % totalSegments) + totalSegments) % totalSegments;
+  const rl = finishRel > totalSegments / 2 ? finishRel - totalSegments : finishRel;
+  if (rl > -70 && rl < 160) {
+    const q1 = atSeg(segBase + rl, -1);
+    const q2 = atSeg(segBase + rl, 1);
+    const a1 = toScreen(q1[0], q1[1]);
+    const a2 = toScreen(q2[0], q2[1]);
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(a1[0], a1[1]);
+    ctx.lineTo(a2[0], a2[1]);
+    ctx.stroke();
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 5;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Decoración lateral (nivel suelo: se dibuja debajo del puente elevado)
+  const topPropColors = ['#1d6b2e', '#9a6a3c', '#7d7d86', '#5a6275', '#cfe0ea', '#2fa24a', '#c4452a', '#2b2125'];
+  const shadow = gameState.shadowConfig || { dx: 0, dy: 0, a: 0.3 };
+  for (let i = segBase - 60; i <= segBase + 150; i++) {
+    const props = trackGeometry.decorations[((i % totalSegments) + totalSegments) % totalSegments];
+    if (!props) continue;
+    for (const prop of props) {
+      const q = atSeg(i, prop.x);
+      const sp = toScreen(q[0], q[1]);
+      if (sp[0] < -20 || sp[0] > CANVAS_WIDTH + 20 || sp[1] < -20 || sp[1] > CANVAS_HEIGHT + 20) continue;
+      if (prop.type === 9) {
+        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.25, shadow.a) + ')';
+        ctx.fillRect(sp[0] - 8 + shadow.dx * 0.25, sp[1] - 5 + 3 + shadow.dy * 0.25, 16, 10);
+        ctx.fillStyle = '#8a2a2a';
+        ctx.fillRect(sp[0] - 8, sp[1] - 5, 16, 10);
+      } else if (track.sceneryType === 3) {
+        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.25, shadow.a) + ')';
+        ctx.fillRect(sp[0] - 6 + shadow.dx * 0.3, sp[1] - 6 + 3 + shadow.dy * 0.3, 12, 12);
+        ctx.fillStyle = topPropColors[3];
+        ctx.fillRect(sp[0] - 6, sp[1] - 6, 12, 12);
+      } else {
+        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.22, shadow.a) + ')';
+        ctx.beginPath();
+        ctx.arc(sp[0] + shadow.dx * 0.25, sp[1] + 2.5 + shadow.dy * 0.25, 5.5, 0, 7);
+        ctx.fill();
+        ctx.fillStyle = topPropColors[track.sceneryType];
+        ctx.beginPath();
+        ctx.arc(sp[0], sp[1], 5.5, 0, 7);
+        ctx.fill();
+      }
+    }
+  }
+
+  const isSegOnBridge = segFloat => {
+    const idx = ((Math.floor(segFloat) % totalSegments) + totalSegments) % totalSegments;
+    return Boolean(track.bridgeHeight && (trackGeometry.elevations[idx] || 0) >= 300);
+  };
+
+  const drawTopDownItems = onBridgePass => {
+    for (const item of race.items) {
+      if (item.collected) continue;
+      let rel = ((item.z / SEGMENT_LENGTH - segFloat) % totalSegments + totalSegments) % totalSegments;
+      if (rel > totalSegments / 2) rel -= totalSegments;
+      if (rel < -60 || rel > 150) continue;
+      const itemSeg = segFloat + rel;
+      if (isSegOnBridge(itemSeg) !== onBridgePass) continue;
+      const q = atSeg(itemSeg, item.x);
+      const p2 = toScreen(q[0], q[1]);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.arc(p2[0] + 1.5, p2[1] + 2, 4.5, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = ['#ffd400', '#3ddc5a', '#2fd0ff'][item.type];
+      ctx.beginPath();
+      ctx.arc(p2[0], p2[1], 4.5, 0, 7);
+      ctx.fill();
+    }
+  };
+
+  const drawTopDownCars = onBridgePass => {
+    for (const rival of race.cars) {
+      if (rival.out) continue;
+      let rel = (((rival.trackPos - totalProgress) / SEGMENT_LENGTH) % totalSegments + totalSegments) % totalSegments;
+      if (rel > totalSegments / 2) rel -= totalSegments;
+      if (rel < -60 || rel > 150) continue;
+      const rSeg = segFloat + rel;
+      if (isSegOnBridge(rSeg) !== onBridgePass) continue;
+      const q = atSeg(rSeg, rival.x);
+      const p2 = toScreen(q[0], q[1]);
+      drawTopDownCar(p2[0], p2[1], q[2] + rotAngle + Math.PI / 2, rival.color, 0.9);
+    }
+
+    if (race.safetyCarTimer > 0 && race.safetyCarAlpha > 0.01) {
+      let rel = ((((race.safetyCarPos - totalProgress) / SEGMENT_LENGTH) % totalSegments) + totalSegments) % totalSegments;
+      if (rel > totalSegments / 2) rel -= totalSegments;
+      const scSeg = segFloat + rel;
+      if (rel > -60 && rel < 150 && isSegOnBridge(scSeg) === onBridgePass) {
+        const q = atSeg(scSeg, race.safetyCarX);
+        const p2 = toScreen(q[0], q[1]);
+        ctx.globalAlpha = race.safetyCarAlpha;
+        drawTopDownCar(p2[0], p2[1], q[2] + rotAngle + Math.PI / 2, '#ff9d00', 1.05);
+        ctx.globalAlpha = 1;
+      }
+    }
+  };
+
+  const curElev = trackGeometry.elevations[segBase % totalSegments] || 0;
+  const playerOnBridge = Boolean((track.bridgeHeight && curElev >= 300) || race.fallTimer > 0);
+  const playerScale =
+    race.fallTimer > 0
+      ? Math.max(0.55, 0.55 + 0.45 * (race.fallZ / (track.bridgeHeight || 6000)))
+      : (track.bridgeHeight && curElev > 300 ? 1 + 0.14 * (curElev / track.bridgeHeight) : 1);
+
+  const drawTopDownPlayer = () => {
+    if (timeOfDay.hasHeadlights && gameState.lightsOn) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const gl = ctx.createLinearGradient(0, camScreenY - 10, 0, camScreenY - 125);
+      gl.addColorStop(0, 'rgba(255,235,170,.3)');
+      gl.addColorStop(1, 'rgba(255,235,170,0)');
+      ctx.fillStyle = gl;
+      ctx.beginPath();
+      ctx.moveTo(camScreenX - 7, camScreenY - 20);
+      ctx.lineTo(camScreenX - 48, camScreenY - 125);
+      ctx.lineTo(camScreenX + 48, camScreenY - 125);
+      ctx.lineTo(camScreenX + 7, camScreenY - 20);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (race.hitFlash <= 0 || race.spinTimer > 0 || ((race.hitFlash * 12) | 0) % 2) {
+      drawTopDownCar(
+        camScreenX,
+        camScreenY,
+        race.spinAngle + race.visualRoll * 0.8,
+        race.drsActive ? '#18c070' : '#e10600',
+        playerScale
+      );
+    }
+  };
+
+  // Capa inferior (debajo del puente elevado)
+  drawTopDownItems(false);
+  drawTopDownCars(false);
+  if (!playerOnBridge) drawTopDownPlayer();
+
+  // Sombra proyectada del puente sobre el suelo/vía inferior
+  const bridgeCenterInfo = getBridgeSegmentInfo(segBase, track);
+  if (track.bridgeHeight && (gameState.bridgeCrossover || track.bridgeSpan)) {
+    const spanCenter = gameState.bridgeCrossover
+      ? gameState.bridgeCrossover.hi
+      : Math.floor((track.bridgeSpan.start + track.bridgeSpan.end) / 2);
+    const spanRadius = gameState.bridgeCrossover ? 280 : Math.floor((track.bridgeSpan.end - track.bridgeSpan.start) / 2) + 140;
+
+    const shadowPts = [];
+    for (let i = spanCenter - spanRadius; i <= spanCenter + spanRadius; i += 2) {
+      const idx = ((i % totalSegments) + totalSegments) % totalSegments;
+      const hRatio = (trackGeometry.elevations[idx] || 0) / track.bridgeHeight;
+      if (hRatio > 0.08) {
+        const q = getPt(idx);
+        shadowPts.push({ sp: toScreen(q[0], q[1]), hRatio });
+      }
+    }
+    if (shadowPts.length > 1) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let j = 0; j < shadowPts.length - 1; j++) {
+        const a = shadowPts[j];
+        const b = shadowPts[j + 1];
+        ctx.strokeStyle = 'rgba(0,0,0,' + (0.38 * a.hRatio) + ')';
+        ctx.lineWidth = 2.4 * halfWidth * mapZoom;
+        ctx.beginPath();
+        ctx.moveTo(a.sp[0] + 24 * a.hRatio, a.sp[1] + 20 * a.hRatio);
+        ctx.lineTo(b.sp[0] + 24 * b.hRatio, b.sp[1] + 20 * b.hRatio);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
   // Tablero elevado del puente con paralaje cenital
   if (track.bridgeHeight && (gameState.bridgeCrossover || track.bridgeSpan)) {
     const spanCenter = gameState.bridgeCrossover
@@ -1031,8 +1332,8 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
     }
     if (deckPts.length > 1) {
       ctx.save();
-      ctx.lineCap = 'butt';
       ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
       for (let j = 0; j < deckPts.length - 1; j++) {
         const p1 = deckPts[j];
         const p2 = deckPts[j + 1];
@@ -1042,14 +1343,22 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
-
+      }
+      ctx.lineCap = 'butt';
+      for (let j = 0; j < deckPts.length - 1; j++) {
+        const p1 = deckPts[j];
+        const p2 = deckPts[j + 1];
         ctx.strokeStyle = j % 2 ? curbColors[0] : curbColors[1];
         ctx.lineWidth = p1.w * 2.25;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
-
+      }
+      ctx.lineCap = 'round';
+      for (let j = 0; j < deckPts.length - 1; j++) {
+        const p1 = deckPts[j];
+        const p2 = deckPts[j + 1];
         ctx.strokeStyle = shadeHex(roadColors[0], 1.15);
         ctx.lineWidth = p1.w * 1.95;
         ctx.beginPath();
@@ -1093,130 +1402,10 @@ export function renderTopDownCamera(groundColors, roadColors, curbColors, timeOf
     ctx.restore();
   }
 
-  // Línea de meta
-  const finishRel = (((0 - segBase) % totalSegments) + totalSegments) % totalSegments;
-  const rl = finishRel > totalSegments / 2 ? finishRel - totalSegments : finishRel;
-  if (rl > -70 && rl < 160) {
-    const q1 = atSeg(segBase + rl, -1);
-    const q2 = atSeg(segBase + rl, 1);
-    const a1 = toScreen(q1[0], q1[1]);
-    const a2 = toScreen(q2[0], q2[1]);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(a1[0], a1[1]);
-    ctx.lineTo(a2[0], a2[1]);
-    ctx.stroke();
-    ctx.strokeStyle = '#111';
-    ctx.lineWidth = 5;
-    ctx.setLineDash([4, 4]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  // Decoración lateral
-  const topPropColors = ['#1d6b2e', '#9a6a3c', '#7d7d86', '#5a6275', '#cfe0ea', '#2fa24a', '#c4452a', '#2b2125'];
-  const shadow = gameState.shadowConfig || { dx: 0, dy: 0, a: 0.3 };
-  for (let i = segBase - 60; i <= segBase + 150; i++) {
-    const props = trackGeometry.decorations[((i % totalSegments) + totalSegments) % totalSegments];
-    if (!props) continue;
-    for (const prop of props) {
-      const q = atSeg(i, prop.x);
-      const sp = toScreen(q[0], q[1]);
-      if (sp[0] < -20 || sp[0] > CANVAS_WIDTH + 20 || sp[1] < -20 || sp[1] > CANVAS_HEIGHT + 20) continue;
-      if (prop.type === 9) {
-        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.25, shadow.a) + ')';
-        ctx.fillRect(sp[0] - 8 + shadow.dx * 0.25, sp[1] - 5 + 3 + shadow.dy * 0.25, 16, 10);
-        ctx.fillStyle = '#8a2a2a';
-        ctx.fillRect(sp[0] - 8, sp[1] - 5, 16, 10);
-      } else if (track.sceneryType === 3) {
-        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.25, shadow.a) + ')';
-        ctx.fillRect(sp[0] - 6 + shadow.dx * 0.3, sp[1] - 6 + 3 + shadow.dy * 0.3, 12, 12);
-        ctx.fillStyle = topPropColors[3];
-        ctx.fillRect(sp[0] - 6, sp[1] - 6, 12, 12);
-      } else {
-        ctx.fillStyle = 'rgba(0,0,0,' + Math.max(0.22, shadow.a) + ')';
-        ctx.beginPath();
-        ctx.arc(sp[0] + shadow.dx * 0.25, sp[1] + 2.5 + shadow.dy * 0.25, 5.5, 0, 7);
-        ctx.fill();
-        ctx.fillStyle = topPropColors[track.sceneryType];
-        ctx.beginPath();
-        ctx.arc(sp[0], sp[1], 5.5, 0, 7);
-        ctx.fill();
-      }
-    }
-  }
-
-  for (const item of race.items) {
-    if (item.collected) continue;
-    let rel = ((item.z / SEGMENT_LENGTH - segFloat) % totalSegments + totalSegments) % totalSegments;
-    if (rel > totalSegments / 2) rel -= totalSegments;
-    if (rel < -60 || rel > 150) continue;
-    const q = atSeg(segFloat + rel, item.x);
-    const p2 = toScreen(q[0], q[1]);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.beginPath();
-    ctx.arc(p2[0] + 1.5, p2[1] + 2, 4.5, 0, 7);
-    ctx.fill();
-    ctx.fillStyle = ['#ffd400', '#3ddc5a', '#2fd0ff'][item.type];
-    ctx.beginPath();
-    ctx.arc(p2[0], p2[1], 4.5, 0, 7);
-    ctx.fill();
-  }
-
-  for (const rival of race.cars) {
-    if (rival.out) continue;
-    let rel = (((rival.trackPos - totalProgress) / SEGMENT_LENGTH) % totalSegments + totalSegments) % totalSegments;
-    if (rel > totalSegments / 2) rel -= totalSegments;
-    if (rel < -60 || rel > 150) continue;
-    const q = atSeg(segFloat + rel, rival.x);
-    const p2 = toScreen(q[0], q[1]);
-    drawTopDownCar(p2[0], p2[1], q[2] + rotAngle + Math.PI / 2, rival.color, 0.9);
-  }
-
-  if (race.safetyCarTimer > 0 && race.safetyCarAlpha > 0.01) {
-    let rel = ((((race.safetyCarPos - totalProgress) / SEGMENT_LENGTH) % totalSegments) + totalSegments) % totalSegments;
-    if (rel > totalSegments / 2) rel -= totalSegments;
-    if (rel > -60 && rel < 150) {
-      const q = atSeg(segFloat + rel, race.safetyCarX);
-      const p2 = toScreen(q[0], q[1]);
-      ctx.globalAlpha = race.safetyCarAlpha;
-      drawTopDownCar(p2[0], p2[1], q[2] + rotAngle + Math.PI / 2, '#ff9d00', 1.05);
-      ctx.globalAlpha = 1;
-    }
-  }
-
-  if (timeOfDay.hasHeadlights && gameState.lightsOn) {
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const gl = ctx.createLinearGradient(0, camScreenY - 10, 0, camScreenY - 125);
-    gl.addColorStop(0, 'rgba(255,235,170,.3)');
-    gl.addColorStop(1, 'rgba(255,235,170,0)');
-    ctx.fillStyle = gl;
-    ctx.beginPath();
-    ctx.moveTo(camScreenX - 7, camScreenY - 20);
-    ctx.lineTo(camScreenX - 48, camScreenY - 125);
-    ctx.lineTo(camScreenX + 48, camScreenY - 125);
-    ctx.lineTo(camScreenX + 7, camScreenY - 20);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  const curElev = trackGeometry.elevations[segBase % totalSegments] || 0;
-  const playerScale =
-    race.fallTimer > 0
-      ? Math.max(0.55, 0.55 + 0.45 * (race.fallZ / (track.bridgeHeight || 6000)))
-      : (track.bridgeHeight && curElev > 300 ? 1 + 0.14 * (curElev / track.bridgeHeight) : 1);
-
-  if (race.hitFlash <= 0 || race.spinTimer > 0 || ((race.hitFlash * 12) | 0) % 2) {
-    drawTopDownCar(
-      camScreenX,
-      camScreenY,
-      race.spinAngle + race.visualRoll * 0.8,
-      race.drsActive ? '#18c070' : '#e10600',
-      playerScale
-    );
-  }
+  // Capa superior (encima del puente elevado)
+  drawTopDownItems(true);
+  drawTopDownCars(true);
+  if (playerOnBridge) drawTopDownPlayer();
 
   // Indicador de altura cuando el jugador está sobre el tramo elevado del puente
   if (bridgeCenterInfo.hasBridge && bridgeCenterInfo.isOpenSpan) {
@@ -1447,14 +1636,10 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
         drawPolygon([[p.x1 - p.w1 * 1.18, p.y1], [p.x2 - p.w2 * 1.18, p.y2], [p.x2 + p.w2 * 1.18, p.y2 + thick2], [p.x1 + p.w1 * 1.18, p.y1 + thick1]], '#484e5a');
         drawPolygon([[p.x1 - p.w1 * 1.18, p.y1 + thick1], [p.x2 - p.w2 * 1.18, p.y2 + thick2], [p.x2 + p.w2 * 1.18, p.y2 + thick2], [p.x1 + p.w1 * 1.18, p.y1 + thick1]], '#3a3f4a');
       } else {
-        // Fondo sólido que tapa el horizonte en toda la banda del puente antes de dibujar columnas
-        if (yGround1 > p.y1) {
-          ctx.fillStyle = '#3a3e48';
-          ctx.fillRect(p.x1 - p.w1 * 1.19, p.y1, (p.w1 * 2.38), yGround1 - p.y1);
-        }
         // Sombra sobre el agua/suelo, pilares con zapata y viga cajón del puente
         drawQuad(p.x1 + p.w1 * 0.45, yGround1, p.w1 * 1.25, p.x2 + p.w2 * 0.45, yGround2, p.w2 * 1.25, 'rgba(0,0,0,0.34)');
-        if (p.i % 16 === 0 && yGround1 > p.y1) {
+        const allowPillar = !gameState.bridgeCrossover || bridgeInfo.distFromCenter > 15;
+        if (allowPillar && p.i % 16 === 0 && yGround1 > p.y1) {
           for (const sd of [-0.95, 0.95]) {
             const pw = Math.max(2, p.w1 * 0.14);
             ctx.fillStyle = '#5a5e68';
@@ -1488,32 +1673,69 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
       }
     }
 
-    // Barandas (rompibles en el tramo abierto del puente)
+    // Muros laterales, postes y barandas (rompibles en el tramo abierto del puente)
     if ((onBridge || (onRamp && p.e1 > 100)) && p.w1 > 0.8) {
-      const railH1 = p.s1 * (onBridge ? 520 : 380) * projScaleY;
-      const railH2 = p.s2 * (onBridge ? 520 : 380) * projScaleY;
+      const railH1 = p.s1 * (onBridge ? 560 : 400) * projScaleY;
+      const railH2 = p.s2 * (onBridge ? 560 : 400) * projScaleY;
+      const wallH1 = railH1 * 0.56;
+      const wallH2 = railH2 * 0.56;
       const dmg = onBridge && race.brokenRails ? (race.brokenRails[segIdx] || {}) : {};
       const railCol = isAlt ? '#e8a200' : '#f4f4f6';
+      const wallCol = isAlt ? '#677080' : '#535a68';
+      const wallTopCol = isAlt ? '#828b9c' : '#6f7787';
 
       if (!dmg.left) {
-        drawQuad(p.x1 - p.w1 * 1.17, p.y1, p.w1 * 0.035, p.x2 - p.w2 * 1.17, p.y2, p.w2 * 0.035, '#8c929e');
-        drawQuad(p.x1 - p.w1 * 1.17, p.y1 - railH1, p.w1 * 0.045, p.x2 - p.w2 * 1.17, p.y2 - railH2, p.w2 * 0.045, railCol);
+        const lx1In = x1b - p.w1 * 1.15;
+        const lx2In = x2b - p.w2 * 1.15;
+        const lx1Out = x1b - p.w1 * 1.26;
+        const lx2Out = x2b - p.w2 * 1.26;
+        // Muro vertical sólido del piso hasta media altura + borde superior + pilastra frontal
+        drawPolygon([[lx1Out, p.y1], [lx1Out, p.y1 - wallH1], [lx2Out, p.y2 - wallH2], [lx2Out, p.y2]], wallTopCol);
+        drawPolygon([[lx1In, p.y1], [lx1In, p.y1 - wallH1], [lx2In, p.y2 - wallH2], [lx2In, p.y2]], wallCol);
+        drawPolygon([[lx1Out, p.y1 - wallH1], [lx1In, p.y1 - wallH1], [lx2In, p.y2 - wallH2], [lx2Out, p.y2 - wallH2]], wallTopCol);
+        if (segIdx % 2 === 0) {
+          drawPolygon([[lx1Out, p.y1], [lx1In, p.y1], [lx1In, p.y1 - wallH1], [lx1Out, p.y1 - wallH1]], wallTopCol);
+          const postW = Math.max(1.5, p.w1 * 0.05);
+          ctx.fillStyle = '#a5adbd';
+          ctx.fillRect(lx1In - postW, p.y1 - railH1, postW * 1.5, railH1);
+        }
+        // Baranda superior apoyada en los postes
+        drawPolygon(
+          [[lx1In, p.y1 - railH1], [lx1In, p.y1 - railH1 * 0.78], [lx2In, p.y2 - railH2 * 0.78], [lx2In, p.y2 - railH2]],
+          railCol
+        );
       }
       if (!dmg.right) {
-        drawQuad(p.x1 + p.w1 * 1.17, p.y1, p.w1 * 0.035, p.x2 + p.w2 * 1.17, p.y2, p.w2 * 0.035, '#8c929e');
-        drawQuad(p.x1 + p.w1 * 1.17, p.y1 - railH1, p.w1 * 0.045, p.x2 + p.w2 * 1.17, p.y2 - railH2, p.w2 * 0.045, railCol);
+        const rx1In = x1b + p.w1 * 1.15;
+        const rx2In = x2b + p.w2 * 1.15;
+        const rx1Out = x1b + p.w1 * 1.26;
+        const rx2Out = x2b + p.w2 * 1.26;
+        drawPolygon([[rx1Out, p.y1], [rx1Out, p.y1 - wallH1], [rx2Out, p.y2 - wallH2], [rx2Out, p.y2]], wallTopCol);
+        drawPolygon([[rx1In, p.y1], [rx1In, p.y1 - wallH1], [rx2In, p.y2 - wallH2], [rx2In, p.y2]], wallCol);
+        drawPolygon([[rx1In, p.y1 - wallH1], [rx1Out, p.y1 - wallH1], [rx2Out, p.y2 - wallH2], [rx2In, p.y2 - wallH2]], wallTopCol);
+        if (segIdx % 2 === 0) {
+          drawPolygon([[rx1In, p.y1], [rx1Out, p.y1], [rx1Out, p.y1 - wallH1], [rx1In, p.y1 - wallH1]], wallTopCol);
+          const postW = Math.max(1.5, p.w1 * 0.05);
+          ctx.fillStyle = '#8991a3';
+          ctx.fillRect(rx1In - postW * 0.5, p.y1 - railH1, postW * 1.5, railH1);
+        }
+        drawPolygon(
+          [[rx1In, p.y1 - railH1], [rx1In, p.y1 - railH1 * 0.78], [rx2In, p.y2 - railH2 * 0.78], [rx2In, p.y2 - railH2]],
+          railCol
+        );
       }
     }
 
-    // Torres colgantes y pórticos del puente
-    if (onBridge && (bridgeInfo.isCenterTower || bridgeInfo.isPortalTower)) {
+    // Torres colgantes, pórticos y columnas intermedias del puente
+    const isExtraArch = onBridge && track.bridgeSpan && bridgeInfo.distFromCenter > 20 && bridgeInfo.distFromCenter % 115 === 0;
+    if (onBridge && (bridgeInfo.isCenterTower || bridgeInfo.isPortalTower || isExtraArch)) {
       const isMain = bridgeInfo.isCenterTower;
       drawBridgeSuspensionTower(
         p.x1 - p.w1 * 1.24,
         p.x1 + p.w1 * 1.24,
         p.y1,
         p.s1 * (isMain ? 5600 : 3200) * projScaleY,
-        Math.max(2, p.w1 * (isMain ? 0.16 : 0.11)),
+        Math.max(2.5, p.w1 * (isMain ? 0.16 : 0.11)),
         isMain,
         curbColors[0]
       );
@@ -1524,59 +1746,92 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
       const dl = ((p.i - gameState.bridgeCrossover.lo) % totalSegments + totalSegments) % totalSegments;
       const d2 = dl > totalSegments / 2 ? dl - totalSegments : dl;
       if (Math.abs(d2) <= 12) {
-        const B = track.bridgeHeight;
-        const ya1 = horizonY + p.s1 * (camY - (p.e1 + B)) * projScaleY;
-        const ya2 = horizonY + p.s2 * (camY - (p.e2 + B)) * projScaleY;
+        const hiSegIdx = ((gameState.bridgeCrossover.hi % totalSegments) + totalSegments) % totalSegments;
+        const hiElevation = trackGeometry.elevations[hiSegIdx] || track.bridgeHeight;
+        // Altura visual encuadrada para que el puente siga visible al acercarse desde abajo
+        const visualOverpassElev = Math.min(hiElevation, camHeight + 4400);
+        const ya1 = horizonY + p.s1 * (camY - visualOverpassElev) * projScaleY;
+        const ya2 = horizonY + p.s2 * (camY - visualOverpassElev) * projScaleY;
         const deckTop = Math.min(ya1, ya2);
         const deckH = Math.max(3, Math.abs(ya2 - ya1) + 3);
+        const railH = Math.max(2, p.s1 * 260 * projScaleY);
+        const girderH = Math.max(2, p.s1 * 180 * projScaleY);
+
         if (roadVisible && Math.abs(d2) <= 8) {
           drawQuad(p.x1, p.y1, p.w1 * 1.15, p.x2, p.y2, p.w2 * 1.15, 'rgba(0,0,0,0.34)');
         }
         ctx.fillStyle = '#3c3c46';
         ctx.fillRect(0, deckTop, CANVAS_WIDTH, deckH);
-        ctx.fillStyle = '#e8a200';
-        ctx.fillRect(0, deckTop - Math.max(2, p.s1 * 220 * projScaleY), CANVAS_WIDTH, Math.max(2, p.s1 * 220 * projScaleY));
+        ctx.fillStyle = Math.abs(d2) % 2 ? '#e8a200' : '#f4f4f6';
+        ctx.fillRect(0, deckTop - railH, CANVAS_WIDTH, railH);
         ctx.fillStyle = '#b4b8c4';
-        ctx.fillRect(0, deckTop + deckH, CANVAS_WIDTH, Math.max(1.5, p.s1 * 110 * projScaleY));
+        ctx.fillRect(0, deckTop + deckH, CANVAS_WIDTH, girderH);
+
         if (Math.abs(d2) === 10 || d2 === 0) {
-          for (const sd of [-1.45, 1.45]) {
-            ctx.fillStyle = '#6a6a74';
-            ctx.fillRect(p.x1 + sd * p.w1 - p.w1 * 0.09, deckTop + deckH, p.w1 * 0.18, Math.max(0, p.y1 - (deckTop + deckH)));
+          for (const sd of [-1.42, 1.42]) {
+            const px = p.x1 + sd * p.w1;
+            const pw = Math.max(2, p.w1 * 0.18);
+            ctx.fillStyle = '#5a5e68';
+            ctx.fillRect(px - pw / 2, deckTop + deckH + girderH, pw, Math.max(0, p.y1 - (deckTop + deckH + girderH)));
+            ctx.fillStyle = '#7b8290';
+            ctx.fillRect(px - pw * 0.72, p.y1 - Math.max(2, pw * 0.4), pw * 1.44, Math.max(2, pw * 0.4));
           }
         }
         if (d2 === 0) {
-          const pH = Math.max(6, p.s1 * 4800 * projScaleY);
-          const pw = Math.max(2, p.w1 * 0.15);
-          ctx.fillStyle = '#d44028';
-          ctx.fillRect(p.x1 - p.w1 * 1.2 - pw / 2, deckTop - pH, pw, pH);
-          ctx.fillRect(p.x1 + p.w1 * 1.2 - pw / 2, deckTop - pH, pw, pH);
+          const pH = Math.max(6, p.s1 * 2800 * projScaleY);
+          const pw = Math.max(2, p.w1 * 0.16);
+          const lx = p.x1 - p.w1 * 1.24;
+          const rx = p.x1 + p.w1 * 1.24;
+          drawBridgeSuspensionTower(lx, rx, deckTop, pH, pw, true, curbColors[0]);
         }
       }
     }
 
     if (!roadVisible) continue;
 
-    // Túnel en vista principal
+    // Túnel en vista principal (paredes verticales completas del piso al techo + columnas)
     if (track.tunnelRange) {
       const [tStart, tEnd] = track.tunnelRange;
       if (segIdx >= tStart && segIdx <= tEnd) {
         const isPortal = segIdx === tStart || segIdx === tEnd;
         const roofH1 = p.s1 * 2150 * projScaleY;
         const roofH2 = p.s2 * 2150 * projScaleY;
-        const wallCol = isPortal ? '#9aa3b2' : (isAlt ? '#222630' : '#2c313d');
+        const wallCol = isPortal ? '#9aa3b2' : (isAlt ? '#242934' : '#303645');
+        const outerWallCol = isPortal ? '#747d8c' : '#181c24';
         const roofCol = isPortal ? '#7b8494' : (isAlt ? '#12151c' : '#181c26');
 
-        drawQuad(p.x1 - p.w1 * 1.24, p.y1 - roofH1 * 0.5, p.w1 * 0.14, p.x2 - p.w2 * 1.24, p.y2 - roofH2 * 0.5, p.w2 * 0.14, wallCol);
-        drawQuad(p.x1 + p.w1 * 1.24, p.y1 - roofH1 * 0.5, p.w1 * 0.14, p.x2 + p.w2 * 1.24, p.y2 - roofH2 * 0.5, p.w2 * 0.14, wallCol);
-        drawQuad(p.x1, p.y1 - roofH1, p.w1 * 1.38, p.x2, p.y2 - roofH2, p.w2 * 1.38, roofCol);
+        const lx1In = x1b - p.w1 * 1.16;
+        const lx2In = x2b - p.w2 * 1.16;
+        const lx1Out = x1b - p.w1 * 1.42;
+        const lx2Out = x2b - p.w2 * 1.42;
+        const rx1In = x1b + p.w1 * 1.16;
+        const rx2In = x2b + p.w2 * 1.16;
+        const rx1Out = x1b + p.w1 * 1.42;
+        const rx2Out = x2b + p.w2 * 1.42;
+
+        // Paredes laterales completas (suelo -> techo)
+        drawPolygon([[lx1Out, p.y1], [lx1Out, p.y1 - roofH1], [lx2Out, p.y2 - roofH2], [lx2Out, p.y2]], outerWallCol);
+        drawPolygon([[lx1In, p.y1], [lx1In, p.y1 - roofH1], [lx2In, p.y2 - roofH2], [lx2In, p.y2]], wallCol);
+        drawPolygon([[rx1Out, p.y1], [rx1Out, p.y1 - roofH1], [rx2Out, p.y2 - roofH2], [rx2Out, p.y2]], outerWallCol);
+        drawPolygon([[rx1In, p.y1], [rx1In, p.y1 - roofH1], [rx2In, p.y2 - roofH2], [rx2In, p.y2]], wallCol);
+
+        // Columnas/contrafuertes de hormigón entre el piso y el techo
+        if (isPortal || segIdx % 4 === 0) {
+          const pilCol = isPortal ? '#b6bfce' : '#404759';
+          drawPolygon([[lx1Out, p.y1], [lx1In, p.y1], [lx1In, p.y1 - roofH1], [lx1Out, p.y1 - roofH1]], pilCol);
+          drawPolygon([[rx1In, p.y1], [rx1Out, p.y1], [rx1Out, p.y1 - roofH1], [rx1In, p.y1 - roofH1]], pilCol);
+        }
+
+        // Techo apoyado sobre ambas paredes
+        drawPolygon([[lx1Out, p.y1 - roofH1], [rx1Out, p.y1 - roofH1], [rx2Out, p.y2 - roofH2], [lx2Out, p.y2 - roofH2]], roofCol);
 
         if (isPortal) {
-          drawQuad(p.x1, p.y1 - roofH1 * 1.08, p.w1 * 1.44, p.x2, p.y2 - roofH2 * 1.08, p.w2 * 1.44, '#aeb7c4');
+          drawPolygon([[lx1Out, p.y1 - roofH1 * 1.08], [rx1Out, p.y1 - roofH1 * 1.08], [rx2Out, p.y2 - roofH2 * 1.08], [lx2Out, p.y2 - roofH2 * 1.08]], '#aeb7c4');
           drawQuad(p.x1, p.y1 - roofH1 * 0.94, p.w1 * 0.72, p.x2, p.y2 - roofH2 * 0.94, p.w2 * 0.72, '#00e5ff');
         } else if (segIdx % 7 === 0) {
           drawQuad(p.x1, p.y1 - roofH1 * 0.96, p.w1 * 0.44, p.x2, p.y2 - roofH2 * 0.96, p.w2 * 0.44, '#b8f8ff');
-          drawQuad(p.x1 - p.w1 * 1.15, p.y1 - roofH1 * 0.42, p.w1 * 0.04, p.x2 - p.w2 * 1.15, p.y2 - roofH2 * 0.42, p.w2 * 0.04, '#ffaa00');
-          drawQuad(p.x1 + p.w1 * 1.15, p.y1 - roofH1 * 0.42, p.w1 * 0.04, p.x2 + p.w2 * 1.15, p.y2 - roofH2 * 0.42, p.w2 * 0.04, '#ffaa00');
+          drawPolygon([[lx1In, p.y1 - roofH1 * 0.40], [lx1In, p.y1 - roofH1 * 0.48], [lx2In, p.y2 - roofH2 * 0.48], [lx2In, p.y2 - roofH2 * 0.40]], '#ffaa00');
+          drawPolygon([[rx1In, p.y1 - roofH1 * 0.40], [rx1In, p.y1 - roofH1 * 0.48], [rx2In, p.y2 - roofH2 * 0.48], [rx2In, p.y2 - roofH2 * 0.40]], '#ffaa00');
         }
       }
     }

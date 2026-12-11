@@ -328,3 +328,21 @@ export const TRACKS = [
 
 // Opciones de campeonato: 3, 5, 8 o TODAS las pistas
 export const CHAMPIONSHIP_LENGTHS = [3, 5, 8, TRACKS.length];
+
+export const CATEGORIES = [
+  {
+    id: 'f1',
+    name: 'Fórmula 1',
+    shortName: 'F1',
+    color: '#e10600',
+    description: 'Categoría principal · ' + TRACKS.length + ' circuitos'
+  },
+  {
+    id: 'gt',
+    name: 'GT Prototipos',
+    shortName: 'GT PRO',
+    color: '#00e5ff',
+    description: 'Nuevas pistas próximamente',
+    comingSoon: true
+  }
+];
