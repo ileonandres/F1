@@ -471,9 +471,11 @@ function drawChampionCeremony() {
   }
 
   // Cartel de desbloqueo de la siguiente categoría
-  const unlockedCat = ch.unlockedCategory || (gameState.unlockedCategories > 1 ? CATEGORIES[1] : null);
+  const unlockedCat = ch.unlockedCategory ||
+    (gameState.unlockedCategories > 1 && gameState.activeCategoryIndex === 0 ? CATEGORIES[1] : null);
   if (unlockedCat) {
     const boxY = 216;
+    const isNewUnlock = !!ch.unlockedCategory;
     ctx.fillStyle = 'rgba(0, 229, 255, 0.16)';
     ctx.fillRect(38, boxY, CANVAS_WIDTH - 76, 44);
     ctx.strokeStyle = '#00e5ff';
@@ -482,10 +484,15 @@ function drawChampionCeremony() {
 
     ctx.fillStyle = '#00e5ff';
     ctx.font = 'bold 12px "Courier New"';
-    ctx.fillText('★ NUEVA CATEGORÍA DESBLOQUEADA: ' + unlockedCat.name.toUpperCase() + ' ★', CANVAS_WIDTH / 2, boxY + 18);
+    ctx.fillText(
+      isNewUnlock
+        ? '★ NUEVA CATEGORÍA DESBLOQUEADA: ' + unlockedCat.name.toUpperCase() + ' ★'
+        : '★ CATEGORÍA DISPONIBLE: ' + unlockedCat.name.toUpperCase() + ' ★',
+      CANVAS_WIDTH / 2, boxY + 18
+    );
     ctx.fillStyle = '#dffaff';
     ctx.font = '10px "Courier New"';
-    ctx.fillText('Nuevas pistas se sumarán próximamente a esta categoría', CANVAS_WIDTH / 2, boxY + 34);
+    ctx.fillText('Seleccionable desde el menú principal con la tecla C', CANVAS_WIDTH / 2, boxY + 34);
   }
 
   ctx.fillStyle = '#ffd400';

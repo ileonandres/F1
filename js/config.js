@@ -11,7 +11,7 @@ export const BRIDGE_DRAW_DISTANCE = 520;
 
 export const MAX_SPEED = 22000;
 export const TURBO_SPEED = 29000;
-export const RACE_LAPS = 6;
+export const RACE_LAPS = 3;
 export const PIT_LANE_LENGTH = 200;
 
 export const RIVAL_MAX_HP = 100;
@@ -150,16 +150,50 @@ export const DRIVER_NAMES = [
 ];
 
 export const TEAM_COLORS = [
+  // Kimi Antonelli — Mercedes (plateado/negro)
+  '#00d2be',
+  // Max Verstappen — Red Bull (azul marino)
+  '#1e3a8a',
+  // George Russell — Mercedes
+  '#00d2be',
+  // Lewis Hamilton — Ferrari (rojo)
   '#dc0000',
-  '#1e3a8a', '#1e3a8a',
-  '#00d2be', '#b8c2cc',
-  '#ff8000', '#ff8000',
-  '#006f62', '#006f62',
-  '#0093cc', '#ff5aa5',
-  '#005aff', '#005aff',
-  '#2b45d4', '#e8ecf2',
-  '#52e252', '#52e252',
-  '#d4d8de', '#9aa0a6'
+  // Lando Norris — McLaren (naranja papaya)
+  '#ff8000',
+  // Charles Leclerc — Ferrari
+  '#dc0000',
+  // Oscar Piastri — McLaren
+  '#ff8000',
+  // Isack Hadjar — Racing Bulls (azul/blanco)
+  '#1565c0',
+  // Liam Lawson — Red Bull
+  '#1e3a8a',
+  // Pierre Gasly — Alpine (rosa/azul)
+  '#ff79c6',
+  // Alexander Lindblad — Haas (gris/rojo)
+  '#b0b0b0',
+  // Franco Colapinto — Alpine
+  '#ff79c6',
+  // Oliver Bearman — Haas
+  '#b0b0b0',
+  // Gabriel Bortoleto — Sauber/Audi (verde)
+  '#52e252',
+  // Nico Hülkenberg — Sauber/Audi
+  '#52e252',
+  // Carlos Sainz — Williams (azul marino/blanco)
+  '#005aff',
+  // Esteban Ocon — Haas
+  '#b0b0b0',
+  // Fernando Alonso — Aston Martin (verde oscuro)
+  '#006f62',
+  // Alex Albon — Williams
+  '#005aff',
+  // Lance Stroll — Aston Martin
+  '#006f62',
+  // Valtteri Bottas — Sauber/Audi
+  '#52e252',
+  // Sergio Pérez — Red Bull
+  '#1e3a8a'
 ];
 
 export const POINTS_TABLE = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];

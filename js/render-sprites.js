@@ -574,3 +574,212 @@ export function drawTracksideProp(prop, centerX, baseY, unit, sceneryType, timeI
     }
   }
 }
+
+/**
+ * Dibuja un auto accidentado siendo retirado por una grúa plataforma.
+ * El camión tiene una plataforma inclinada y el auto accidentado está parcialmente
+ * levantado sobre ella.
+ */
+export function drawWreckedCar(screenX, groundY, roadHalfWidth, rival, wreckTimer) {
+  const w = roadHalfWidth * 0.32;
+  const now = performance.now();
+
+  // ── Posiciones base ──────────────────────────────────────────────
+  // La grúa está a la izquierda del punto de accidente
+  const truckRearX  = screenX - w * 0.3;
+  const truckFrontX = screenX - w * 2.6;
+  const truckTopY   = groundY - w * 0.72;
+
+  // ── Sombra del conjunto ──────────────────────────────────────────
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(screenX - w * 1.2, groundY + w * 0.06, w * 1.8, w * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ── Plataforma inclinada de la grúa ──────────────────────────────
+  // La rampa va desde la parte trasera del camión (alto) hasta el suelo (bajo)
+  const rampHighX = truckRearX;
+  const rampHighY = groundY - w * 0.55;
+  const rampLowX  = truckRearX + w * 0.9;
+  const rampLowY  = groundY;
+
+  ctx.fillStyle = '#8a8a8a';
+  ctx.beginPath();
+  ctx.moveTo(rampHighX,        rampHighY - w * 0.08);
+  ctx.lineTo(rampLowX,         rampLowY  - w * 0.08);
+  ctx.lineTo(rampLowX,         rampLowY);
+  ctx.lineTo(rampHighX,        rampHighY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Raíles de la rampa
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = Math.max(1, w * 0.04);
+  for (const off of [-0.08, 0.08]) {
+    const midX = (rampHighX + rampLowX) / 2;
+    const midY = (rampHighY + rampLowY) / 2;
+    ctx.beginPath();
+    ctx.moveTo(rampHighX + off * w, rampHighY);
+    ctx.lineTo(rampLowX  + off * w, rampLowY);
+    ctx.stroke();
+  }
+
+  // ── Auto accidentado sobre la rampa ─────────────────────────────
+  // Está a mitad de la rampa, levemente inclinado como si lo estuvieran subiendo
+  const wreckCenterX = rampHighX + w * 0.3;
+  const wreckCenterY = rampHighY + w * 0.1;
+  const wreckTilt    = -0.18; // inclinado hacia adelante (subiendo la rampa)
+
+  ctx.save();
+  ctx.translate(wreckCenterX, wreckCenterY);
+  ctx.rotate(wreckTilt);
+
+  // Ruedas del auto accidentado
+  ctx.fillStyle = '#111';
+  for (const wx of [-w * 0.28, w * 0.28]) {
+    ctx.beginPath();
+    ctx.arc(wx, w * 0.12, w * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Carrocería aplastada (el auto está de frente, se ve desde atrás)
+  ctx.fillStyle = rival.color || '#888';
+  ctx.fillRect(-w * 0.42, -w * 0.3, w * 0.84, w * 0.38);
+  // Techo
+  ctx.fillRect(-w * 0.28, -w * 0.52, w * 0.56, w * 0.24);
+  // Parabrisas trasero roto
+  ctx.fillStyle = 'rgba(140, 200, 240, 0.6)';
+  ctx.fillRect(-w * 0.22, -w * 0.5, w * 0.44, w * 0.2);
+  // Rayón / daño
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(-w * 0.42, -w * 0.08, w * 0.18, w * 0.16);
+
+  ctx.restore();
+
+  // Cable de sujeción del auto a la grúa
+  ctx.strokeStyle = '#ccc';
+  ctx.lineWidth = Math.max(0.8, w * 0.022);
+  ctx.beginPath();
+  ctx.moveTo(truckRearX - w * 0.05, rampHighY - w * 0.1);
+  ctx.lineTo(wreckCenterX - w * 0.3, wreckCenterY - w * 0.28);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(truckRearX - w * 0.05, rampHighY - w * 0.1);
+  ctx.lineTo(wreckCenterX + w * 0.3, wreckCenterY - w * 0.28);
+  ctx.stroke();
+
+  // ── Chasis largo del camión ──────────────────────────────────────
+  ctx.fillStyle = '#f5c300';
+  ctx.fillRect(truckFrontX, truckTopY, truckRearX - truckFrontX, w * 0.72);
+
+  // Línea de separación cabina / plataforma
+  const cabinSplit = truckFrontX + (truckRearX - truckFrontX) * 0.42;
+  ctx.fillStyle = '#c49b00';
+  ctx.fillRect(truckFrontX, truckTopY, cabinSplit - truckFrontX, w * 0.72);
+
+  // Cabina — forma trapezoidal
+  ctx.fillStyle = '#e6b800';
+  ctx.beginPath();
+  ctx.moveTo(truckFrontX,        groundY);
+  ctx.lineTo(truckFrontX,        truckTopY - w * 0.28);
+  ctx.lineTo(truckFrontX + w * 0.18, truckTopY - w * 0.44);
+  ctx.lineTo(cabinSplit,         truckTopY - w * 0.44);
+  ctx.lineTo(cabinSplit,         groundY);
+  ctx.closePath();
+  ctx.fill();
+
+  // Parabrisas delantero
+  ctx.fillStyle = '#8ecfff';
+  ctx.beginPath();
+  ctx.moveTo(truckFrontX + w * 0.04, truckTopY - w * 0.26);
+  ctx.lineTo(truckFrontX + w * 0.19, truckTopY - w * 0.4);
+  ctx.lineTo(cabinSplit - w * 0.06, truckTopY - w * 0.4);
+  ctx.lineTo(cabinSplit - w * 0.06, truckTopY - w * 0.26);
+  ctx.closePath();
+  ctx.fill();
+
+  // Escape / parrilla delantera
+  ctx.fillStyle = '#333';
+  ctx.fillRect(truckFrontX, groundY - w * 0.26, w * 0.06, w * 0.22);
+
+  // Ruedas del camión (4 ruedas)
+  ctx.fillStyle = '#1a1a1a';
+  for (const wx of [truckFrontX + w * 0.22, truckFrontX + w * 0.52, truckRearX - w * 0.52, truckRearX - w * 0.18]) {
+    ctx.beginPath();
+    ctx.arc(wx, groundY, w * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    // Aro
+    ctx.fillStyle = '#555';
+    ctx.beginPath();
+    ctx.arc(wx, groundY, w * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#1a1a1a';
+  }
+
+  // ── Balizas en el techo ──────────────────────────────────────────
+  const flashOn = ((now / 280) | 0) % 2 === 0;
+  const baliasY  = truckTopY - w * 0.52;
+  const balizaPositions = [truckFrontX + w * 0.3, truckFrontX + w * 0.56];
+
+  for (let i = 0; i < balizaPositions.length; i++) {
+    const bx = balizaPositions[i];
+    const isOrange = i === 0;
+    const litNow   = isOrange ? flashOn : !flashOn; // alternan entre sí
+
+    // Base de la baliza
+    ctx.fillStyle = '#333';
+    ctx.fillRect(bx - w * 0.04, baliasY, w * 0.08, w * 0.1);
+
+    if (litNow) {
+      ctx.fillStyle = isOrange ? '#ff8800' : '#ff2200';
+      ctx.beginPath();
+      ctx.ellipse(bx, baliasY, w * 0.11, w * 0.07, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Halo
+      ctx.fillStyle = isOrange ? 'rgba(255,140,0,0.2)' : 'rgba(255,40,0,0.18)';
+      ctx.beginPath();
+      ctx.ellipse(bx, baliasY, w * 0.26, w * 0.18, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = isOrange ? '#5a3200' : '#4a0000';
+      ctx.beginPath();
+      ctx.ellipse(bx, baliasY, w * 0.09, w * 0.06, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // ── Personal de seguridad ────────────────────────────────────────
+  for (const [offsetX, facingRight] of [[-0.65, true], [0.72, false]]) {
+    const px  = screenX + offsetX * w;
+    const legY = groundY;
+
+    // Piernas
+    ctx.fillStyle = '#1a3a5c';
+    ctx.fillRect(px - w * 0.055, legY - w * 0.22, w * 0.05, w * 0.22);
+    ctx.fillRect(px + w * 0.005, legY - w * 0.22, w * 0.05, w * 0.22);
+
+    // Chaleco reflectante naranja
+    ctx.fillStyle = '#e85500';
+    ctx.fillRect(px - w * 0.1, legY - w * 0.46, w * 0.2, w * 0.26);
+    // Franja reflectante
+    ctx.fillStyle = '#ffe066';
+    ctx.fillRect(px - w * 0.1, legY - w * 0.36, w * 0.2, w * 0.04);
+
+    // Brazos
+    ctx.fillStyle = '#e85500';
+    ctx.fillRect(facingRight ? px + w * 0.1 : px - w * 0.18, legY - w * 0.44, w * 0.08, w * 0.18);
+
+    // Cabeza
+    ctx.fillStyle = '#ffe0b0';
+    ctx.beginPath();
+    ctx.arc(px, legY - w * 0.54, w * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Casco amarillo
+    ctx.fillStyle = '#f5c300';
+    ctx.beginPath();
+    ctx.arc(px, legY - w * 0.56, w * 0.075, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(px - w * 0.085, legY - w * 0.57, w * 0.17, w * 0.03);
+  }
+}

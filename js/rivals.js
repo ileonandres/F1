@@ -83,6 +83,26 @@ export function updateRival(rival, playerProgress, dt) {
   const totalSegments = gameState.totalSegments;
   const trackLength = gameState.trackLength;
 
+  // Auto accidentado en pista: la grúa lo lleva lentamente hacia el costado y luego desaparece
+  if (rival.out) {
+    if (rival.wreckTimer > 0) {
+      rival.wreckTimer -= dt;
+
+      // A partir de los 20s restantes la grúa empieza a moverse hacia el borde
+      if (rival.wreckTimer < 20) {
+        const exitDirection = rival.wreckAngle >= 0 ? 1 : -1;
+        rival.x = (rival.x || 0) + exitDirection * 0.4 * dt;
+      }
+
+      // Cuando sale completamente de pista o expira el timer, desaparece
+      if (rival.wreckTimer <= 0 || Math.abs(rival.x || 0) > 2.8) {
+        rival.wreckTimer = 0;
+        rival.trackPos = -1e9;
+      }
+    }
+    return;
+  }
+
   if (rival.pitTimer > 0) {
     rival.pitTimer -= dt;
     rival.currentSpeed = 0;
@@ -154,7 +174,9 @@ export function damageRival(rival, damageAmount) {
   if (remainingHp <= 0) {
     spawnTrackHazard(rival.trackPos, rival.x, 'debris');
     rival.out = true;
-    rival.trackPos = -1e9;
+    // El auto queda en pista visible con grúa durante 28 segundos antes de desaparecer
+    rival.wreckTimer = 28;
+    rival.wreckAngle = (Math.random() < 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.7);
 
     const race = gameState.race;
     const rivalIndex = race.cars.indexOf(rival);

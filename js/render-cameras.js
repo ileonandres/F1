@@ -23,7 +23,8 @@ import {
   drawTopDownCar,
   drawTracksideProp,
   drawRivalHealthBar,
-  drawTrackHazard
+  drawTrackHazard,
+  drawWreckedCar
 } from './render-sprites.js';
 
 function getInterpolatedElevation(segFloat, heightScale) {
@@ -1612,7 +1613,18 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
     }
   }
 
-  for (const item of race.items) {
+  // Autos accidentados en pista (rival.out = true pero wreckTimer > 0)
+  const wrecksBySlice = {};
+  for (const rival of race.cars) {
+    if (!rival.out || !(rival.wreckTimer > 0) || rival.trackPos === -1e9) continue;
+    const diff = camDir * (rival.trackPos - totalProgress);
+    if (diff <= 0) continue;
+    const dz = (diff % trackLength) + directionalOffset;
+    const slice = Math.floor(dz / SEGMENT_LENGTH);
+    if (slice > 0 && slice < drawCount - 1) {
+      (wrecksBySlice[slice] = wrecksBySlice[slice] || []).push({ rival, frac: (dz % SEGMENT_LENGTH) / SEGMENT_LENGTH });
+    }
+  }  for (const item of race.items) {
     if (item.collected) continue;
     const dz = (((item.z - race.pos) * camDir) % trackLength + trackLength) % trackLength + directionalOffset;
     const slice = Math.floor(dz / SEGMENT_LENGTH);
@@ -2022,6 +2034,15 @@ export function renderChaseCamera(groundColors, roadColors, curbColors, timeOfDa
         const hy = p.y1 + (p.y2 - p.y1) * frac;
         const hw = p.w1 + (p.w2 - p.w1) * frac;
         drawTrackHazard(hx, hy, hw, hazard);
+      }
+    }
+
+    if (wrecksBySlice[n]) {
+      for (const { rival, frac } of wrecksBySlice[n]) {
+        const cx = x1b + (x2b - x1b) * frac + (p.w1 + (p.w2 - p.w1) * frac) * rival.x * camDir;
+        const cy = p.y1 + (p.y2 - p.y1) * frac;
+        const hw = p.w1 + (p.w2 - p.w1) * frac;
+        drawWreckedCar(cx, cy, hw, rival, rival.wreckTimer);
       }
     }
 

@@ -483,11 +483,11 @@ export function stepSimulation(dt) {
   race.slideVel *= Math.max(0, 1 - 3 * dt);
   if (Math.abs(race.slideVel) > 0.12) race.speed *= 1 - 0.25 * dt;
 
-  // 12. Entrada automática a boxes
-  if (race.inPit && pitOffset > PIT_LANE_LENGTH - 55) {
+  // 12. Guiado automático al centro del carril de boxes y activación del pit stop
+  if (race.inPit && pitOffset > 80 && pitOffset < 138) {
     race.playerX += (0.55 - race.playerX) * Math.min(1, dt * 5);
   }
-  if (race.inPit && !race.pitDone && pitOffset >= 138 && pitOffset <= 142 && !race.isQualifying) {
+  if (race.inPit && !race.pitDone && pitOffset >= 128 && pitOffset <= 158 && !race.isQualifying) {
     race.pitDone = true;
     race.speed = 0;
     gameState.inMenu = true;

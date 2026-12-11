@@ -326,7 +326,8 @@ export const TRACKS = [
   }
 ];
 
-// Pistas de la Categoría 2: las mismas pistas que F1 más una pista nueva
+// Pistas de la Categoría GT: las 18 de F1 más pistas nuevas inspiradas en el calendario 2025
+// Orden: siguen el calendario F1 2025 — R5 Jeddah, R6 Miami, R7 Imola, R12 Silverstone, R21 Interlagos
 export const GT_TRACKS = [
   ...TRACKS,
   {
@@ -347,6 +348,106 @@ export const GT_TRACKS = [
     curbColors: ['#00e5ff', '#ffd400'],
     groundColors: ['#258a68', '#1f785a', '#2c9c76'],
     mountainColor: '#365068'
+  },
+  {
+    // R5 — Arabia Saudita: Jeddah Corniche Circuit
+    // Callejero nocturno superrápido, paredes muy cercanas, tramos de alta velocidad entre muros
+    name: 'Cornisa de Jeddah',
+    inspiration: 'Jeddah',
+    lengthSegments: 3800,
+    rivalSkill: 1.56,
+    maxCurvature: 5.2,
+    sceneryType: SCENERY.CITY,
+    coastal: true,
+    banked: false,
+    tunnelRange: [2100, 2480],
+    controlPoints: [
+      [14, 56], [32, 58], [52, 60], [72, 58], [88, 50], [94, 36],
+      [88, 24], [76, 18], [62, 22], [56, 34], [44, 30], [34, 20],
+      [20, 16], [10, 26], [8, 42]
+    ],
+    roadColors: ['#28282e', '#323238'],
+    curbColors: ['#009b3a', '#fff'],
+    groundColors: ['#4a4a52', '#424248', '#525258'],
+    mountainColor: '#282832'
+  },
+  {
+    // R6 — Miami: Miami International Autodrome
+    // Circuito mixto alrededor del Hard Rock Stadium, curvas medias y largas rectas
+    name: 'Autódromo de Miami',
+    inspiration: 'Miami',
+    lengthSegments: 3600,
+    rivalSkill: 1.58,
+    maxCurvature: 5.6,
+    sceneryType: SCENERY.CITY,
+    coastal: true,
+    controlPoints: [
+      [18, 54], [38, 56], [60, 54], [78, 48], [90, 36], [86, 22],
+      [72, 14], [56, 16], [46, 26], [52, 38], [40, 44], [26, 42],
+      [14, 36], [10, 24], [14, 14], [22, 10], [32, 14]
+    ],
+    roadColors: ['#303840', '#3a444c'],
+    curbColors: ['#ff6b00', '#00aaff'],
+    groundColors: ['#3a9a6a', '#329060', '#44a876'],
+    mountainColor: '#3a5068'
+  },
+  {
+    // R7 — Emilia Romagna: Imola (Autodromo Enzo e Dino Ferrari)
+    // Histórico, muy técnico, compacto, con subidas y bajadas pronunciadas
+    name: 'Autodromo de Imola',
+    inspiration: 'Imola',
+    lengthSegments: 3200,
+    rivalSkill: 1.60,
+    maxCurvature: 6.2,
+    sceneryType: SCENERY.FOREST,
+    elevationFn: u => 2200 * Math.sin(2 * Math.PI * u) + 900 * Math.sin(4 * Math.PI * u + 0.8),
+    controlPoints: [
+      [30, 56], [50, 58], [70, 54], [84, 44], [88, 30], [78, 20],
+      [64, 18], [52, 26], [44, 20], [32, 14], [18, 20], [10, 34],
+      [12, 46]
+    ],
+    roadColors: ['#4a4a4a', '#545454'],
+    curbColors: ['#e10600', '#fff'],
+    groundColors: ['#1c6630', '#186028', '#217538'],
+    mountainColor: '#3a5240'
+  },
+  {
+    // R12 — Gran Bretaña: Silverstone Circuit
+    // Muy rápido, curvas de alta velocidad encadenadas, pista amplia y fluida
+    name: 'Silverstone',
+    inspiration: 'Silverstone',
+    lengthSegments: 4400,
+    rivalSkill: 1.62,
+    maxCurvature: 4.8,
+    sceneryType: SCENERY.SPEEDWAY,
+    elevationFn: u => 800 * Math.sin(2 * Math.PI * u) + 400 * Math.cos(6 * Math.PI * u),
+    controlPoints: [
+      [22, 50], [44, 54], [66, 52], [84, 44], [92, 30], [84, 16],
+      [66, 10], [48, 12], [36, 20], [26, 14], [12, 22], [8, 38]
+    ],
+    roadColors: ['#505058', '#5a5a62'],
+    curbColors: ['#e10600', '#fff'],
+    groundColors: ['#3a9040', '#348038', '#42a048'],
+    mountainColor: '#5a6a70'
+  },
+  {
+    // R21 — Brasil: Autodromo José Carlos Pace (Interlagos)
+    // Sentido antihorario, muy ondulado, histórico, con la subida final icónica
+    name: 'Interlagos',
+    inspiration: 'São Paulo',
+    lengthSegments: 3100,
+    rivalSkill: 1.64,
+    maxCurvature: 5.8,
+    sceneryType: SCENERY.CITY,
+    elevationFn: u => 3200 * Math.sin(2 * Math.PI * u) + 1400 * Math.cos(4 * Math.PI * u + 0.4),
+    controlPoints: [
+      [44, 20], [60, 16], [76, 22], [86, 36], [80, 50], [64, 56],
+      [50, 62], [36, 58], [22, 50], [14, 36], [18, 22], [32, 14]
+    ],
+    roadColors: ['#3c3c44', '#46464e'],
+    curbColors: ['#009b3a', '#ffd700'],
+    groundColors: ['#5a7a2a', '#507020', '#648432'],
+    mountainColor: '#3a4830'
   }
 ];
 
